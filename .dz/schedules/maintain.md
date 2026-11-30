@@ -76,5 +76,5 @@ grep -oE "'[a-z-]+/[a-z0-9.-]+:(free|floor)'" src/config/load.ts | tr -d "'" | s
 
 - Nothing changed: open no PR. End with the reason: each task's verdict (pass, fixed, or why not).
 - Otherwise one pull request from the branch above, titled `chore(maintain): weekly maintenance <YYYY-MM-DD>`. Body: one section per task that changed something, with the command and its output before and after. `bin/check` is green on the final head before it is opened.
-- Never in this PR: a version bump, `CHANGELOG.md`, `.github/workflows/release.yml` beyond the Bun pin, `dependencies`, or any change under `src/` other than the `gate` fix.
+- Never in this PR: a version bump, `CHANGELOG.md` or `docs/changelog/`, `.github/workflows/release.yml` beyond the Bun pin, `dependencies`, or any change under `src/` other than the `gate` fix.
 - One PR per run: no second PR for a task, no PR for a lone typo.
