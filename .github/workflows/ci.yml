@@ -27,11 +27,11 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4.3"
+          bun-version: "1.4.5"
 
       - uses: actions/setup-node@v7
         with:
-          node-version: "24"
+          node-version: "26"
 
       - name: install
         run: bun install
@@ -52,10 +52,10 @@ jobs:
       # Browser integration tests drive a real Chromium. Cache the Playwright-
       # managed browser (keyed on bun.lock so a playwright-core bump invalidates it)
       # so it isn't re-downloaded each run; the adapter prefers managed Chromium.
-      # v2 because the v1 entry is incomplete and immutable: it holds
-      # chromium-1228 but not chromium_headless_shell-1228, which every headless
-      # launch needs (run 34583721201). v2 lets the first run save a complete
-      # set; the prefix restore-key still falls back to v1.
+      # v2 because the v1 entry is incomplete and immutable: it was saved
+      # without chromium_headless_shell, which every headless launch needs
+      # (run 34583721201). The bun.lock hash means each playwright-core revision
+      # gets its own complete key; the prefix restore-key still falls back to v1.
       - name: cache Playwright Chromium
         uses: actions/cache@v6
         with:
@@ -150,7 +150,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4.3"
+          bun-version: "1.4.5"
 
       # The floor from package.json engines.node (">=22"). bin/smoke-packed
       # installs the tarball with npm_config_engine_strict=true, so a package

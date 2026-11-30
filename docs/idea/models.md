@@ -2,11 +2,11 @@
 
 Three actors, plain terms: **the smart agent, the fast guy, the vision guy.**
 
-| Nickname        | Role                                                                   | Where                     | Model                        | Sees pixels?                |
-| --------------- | ---------------------------------------------------------------------- | ------------------------- | ---------------------------- | --------------------------- |
-| **smart agent** | the boss — sets goals, reads findings, **fixes the code**, loops       | outside (Claude / caller) | the host's                   | via screenshots in findings |
-| **fast guy**    | the **driver** — controls browser/desktop/android, runs the click loop | in-server                 | `particle-1:free` (text)     | **no — blind**              |
-| **vision guy**  | the **eyes** — describes screenshots, judges how it looks              | in-server                 | `nemotron-3.5-super-vl:free` | **yes**                     |
+| Nickname        | Role                                                                   | Where                     | Model                                | Sees pixels?                |
+| --------------- | ---------------------------------------------------------------------- | ------------------------- | ------------------------------------ | --------------------------- |
+| **smart agent** | the boss — sets goals, reads findings, **fixes the code**, loops       | outside (Claude / caller) | the host's                           | via screenshots in findings |
+| **fast guy**    | the **driver** — controls browser/desktop/android, runs the click loop | in-server                 | `particle-ai/particle-1:free` (text) | **no — blind**              |
+| **vision guy**  | the **eyes** — describes screenshots, judges how it looks              | in-server                 | `nvidia/nemotron-3.5-super-vl:free`  | **yes**                     |
 
 The smart agent talks to the in-server agent over MCP (a conversation). Inside,
 the fast guy drives blind and asks the vision guy for eyes when needed. Three
