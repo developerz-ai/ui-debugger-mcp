@@ -38,7 +38,10 @@ On npmjs.com:
 
 ## Ongoing releases (automated)
 
-1. Bump `version` in `package.json`, commit.
+1. Bump `version` in `package.json` and release the changelog: `docs/changelog/unreleased.md`
+   becomes `docs/changelog/X.Y.Z.md` (titled `# X.Y.Z — YYYY-MM-DD`), `unreleased.md` is recreated
+   as a bare `# Unreleased`, and `CHANGELOG.md` (the index) lists the release under Unreleased.
+   Commit.
 2. Publish a GitHub Release (or **Actions → release → Run workflow**).
 3. The workflow installs, builds, validates, and runs `npm publish` over OIDC. No token.
 

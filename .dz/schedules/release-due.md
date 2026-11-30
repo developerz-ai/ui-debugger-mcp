@@ -8,7 +8,7 @@ Only this Monday checkup cuts a release: at most one a week. A merge, a fix, a c
 
 ## Judge
 
-Read everything merged since the last release: the window below with its diffs, then `git log "$last"..origin/main` for what the pathspec leaves out, and `CHANGELOG.md`'s `[Unreleased]` section. Does someone running the server get something real from a release now?
+Read everything merged since the last release: the window below with its diffs, then `git log "$last"..origin/main` for what the pathspec leaves out, and `docs/changelog/unreleased.md`. Does someone running the server get something real from a release now?
 
 - Usually yes: a fix they can hit, a feature they can use, a runtime `dependencies` bump that reaches the package.
 - Usually no: a run of `devDependencies`, `dummy/web` or CI bumps. `package.json` and `bun.lock` count as shipping below, so read whether a bump is a runtime one.
@@ -43,9 +43,9 @@ The pathspec names what reaches the published package (`files: [dist, README.md,
 Pre-flight guard: only a lane where `gh auth status` exits 0 files the ask. File nothing if an open issue title from `gh api --paginate "repos/developerz-ai/ui-debugger-mcp/issues?state=open" | jq -r '.[] | select(.pull_request == null) | .title'` is exactly `Release <next>`, or an open PR title from `gh api --paginate "repos/developerz-ai/ui-debugger-mcp/pulls?state=open" | jq -r '.[].title'` matches `^chore\(release\):`. A failed read is no verdict. Body, for the box that takes it:
 
 1. Re-run Decide on fresh `main`; still needed, or stop.
-2. Bump the version in `package.json`, `server.json` (`version` and `packages[0].version`) and `src/index.ts` (`VERSION`); move `CHANGELOG.md`'s `[Unreleased]` entries under `## [<next>] - <date>`. No source change beyond the constant. `src/index.test.ts` and `src/mcp/registry-server-json.test.ts` fail on a version left behind.
+2. Bump the version in `package.json`, `server.json` (`version` and `packages[0].version`) and `src/index.ts` (`VERSION`); rename `docs/changelog/unreleased.md` to `docs/changelog/<next>.md` titled `# <next> — <date>`, recreate `unreleased.md` as a bare `# Unreleased`, and list `<next>` under Unreleased in the `CHANGELOG.md` index (`src/changelog-index.test.ts` fails on a half-made move). No source change beyond the constant. `src/index.test.ts` and `src/mcp/registry-server-json.test.ts` fail on a version left behind.
 3. `bin/check`, then one PR titled `chore(release): <next>`. It merges on green like any PR, never `--admin`.
-4. After it merges: `git fetch origin`, confirm `git show <merge sha>:package.json` shows `<next>`, then `gh release create v<next> --target <merge sha> --title v<next> --notes-file <the CHANGELOG section>`. Publishing the Release runs `release.yml`.
+4. After it merges: `git fetch origin`, confirm `git show <merge sha>:package.json` shows `<next>`, then take the notes from that same commit, never the local tree: `notes=$(git show <merge sha>:docs/changelog/<next>.md | tail -n +2) || exit 1; [ -n "$(printf '%s' "$notes" | tr -d '[:space:]')" ] || { echo "no release notes for <next> at <merge sha>" >&2; exit 1; }`. Empty or missing notes stop here; nothing is published. Then `printf '%s\n' "$notes" | gh release create v<next> --target <merge sha> --title v<next> --notes-file -`. Publishing the Release runs `release.yml`.
 5. Watch `release.yml` to the end: the version-consistency gate, `npm publish` (OIDC, provenance), then the MCP Registry publish. Confirm `npm view @developerz.ai/ui-debugger-mcp version` shows `<next>`. A failure is an issue for a maintainer.
 
 Never re-tag, move or delete a tag or a Release, never force-push `main`, never `npm publish` by hand. A failed publish ships its fix as the next patch.
