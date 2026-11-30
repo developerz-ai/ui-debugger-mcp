@@ -7,7 +7,9 @@
  * A release cut by hand moves three things at once — the notes file, its title
  * and the index row — so this fails on the half-made states: a row whose file is
  * missing, a file no row lists, a release listed twice or out of order, or a
- * file whose title disagrees with its row.
+ * file whose title disagrees with its row. Every migrated row also keeps the
+ * anchor GitHub generated for its old `## [X.Y.Z] - date` heading, so links into
+ * the pre-index `CHANGELOG.md` still land.
  */
 
 import { expect, test } from 'bun:test';
@@ -66,5 +68,40 @@ test('releases are listed once each, newest first, under a matching title', () =
     expect(titleOf(row.file)).toBe(date ? `# ${row.label} — ${date}` : `# ${row.label}`);
     const next = releases[index + 1];
     if (next) expect(compareVersions(row.label, next.label)).toBeGreaterThan(0);
+  }
+});
+
+/** GitHub's slug for the pre-index heading `## [X.Y.Z] - date`: `[1.11.1] - 2026-11-27` → `1111---2026-11-27`. */
+function legacySlug(label: string, date: string): string {
+  return `${label.replaceAll('.', '')}---${date}`;
+}
+
+test('every release row keeps its legacy heading anchor', () => {
+  for (const row of rows().filter((r) => r.label !== 'Unreleased')) {
+    const date = / — (\d{4}-\d{2}-\d{2})/.exec(row.rest)?.[1];
+    expect(date).toBeDefined();
+    expect(row.rest).toContain(`<a id="${legacySlug(row.label, date ?? '')}"></a>`);
+  }
+});
+
+/**
+ * GitHub slugged a repeated heading `#fixed`, `#fixed-1`, …; only the bare
+ * `#added`-style anchor is likely linked, and it named the first occurrence in
+ * the old file. Each lands on the row of the release that first carried it.
+ */
+const LEGACY_SUBSECTION_ANCHORS: Record<string, string> = {
+  changed: '1.11.1',
+  fixed: '1.11.1',
+  security: '1.11.0',
+  added: '1.11.0',
+  dependencies: '1.11.0',
+  verified: '1.5.0',
+};
+
+test('legacy subsection anchors land on the release that first carried them', () => {
+  const all = rows();
+  for (const [anchor, label] of Object.entries(LEGACY_SUBSECTION_ANCHORS)) {
+    const carriers = all.filter((row) => row.rest.includes(`<a id="${anchor}"></a>`));
+    expect(carriers.map((row) => row.label)).toEqual([label]);
   }
 });
