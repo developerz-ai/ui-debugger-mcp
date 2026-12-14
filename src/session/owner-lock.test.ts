@@ -72,6 +72,7 @@ interface ChildResult {
 async function contendViaChildren(
   path: string,
   sessionIds: [string, ...string[]],
+  options: { timeoutMs?: number; stall?: string; onSpawn?: (pid: number) => void } = {},
 ): Promise<ChildResult[]> {
   const script = `
     const { acquireOwnerLock } = await import(process.env.OWNER_LOCK_MODULE);
@@ -82,12 +83,17 @@ async function contendViaChildren(
       sessionId: process.env.CHILD_SESSION_ID,
       acquiredAt: new Date().toISOString(),
     };
+    if (process.env.CHILD_STALL === '1') await Bun.sleep(30_000);
     const result = await acquireOwnerLock(process.env.OWNER_LOCK_PATH, owner);
     await Bun.write(process.env.CHILD_RESULT_PATH, result.acquired ? 'ACQUIRED' : 'BUSY');
     if (result.acquired) {
       // The parent releases this barrier only after every contender recorded its
       // verdict. A fixed delay lets a slow rival begin after the winner exits.
-      while (!(await Bun.file(process.env.CHILD_RELEASE_PATH).exists())) await Bun.sleep(10);
+      const deadline = Date.now() + 10_000;
+      while (!(await Bun.file(process.env.CHILD_RELEASE_PATH).exists())) {
+        if (Date.now() >= deadline) throw new Error('release barrier timed out');
+        await Bun.sleep(10);
+      }
     }
     console.log(result.acquired ? 'ACQUIRED' : 'BUSY');
     process.exit(0);
@@ -102,7 +108,7 @@ async function contendViaChildren(
     OWNER_LOCK_PATH: path,
   };
   const resultPaths = sessionIds.map((sessionId) => join(resultDir, `${sessionId}.result`));
-  const spawned = sessionIds.map((sessionId, index) =>
+  const spawnChild = (sessionId: string, index: number) =>
     Bun.spawn({
       cmd: ['bun', '-e', script],
       env: {
@@ -110,25 +116,38 @@ async function contendViaChildren(
         CHILD_SESSION_ID: sessionId,
         CHILD_RESULT_PATH: resultPaths[index] ?? '',
         CHILD_RELEASE_PATH: releasePath,
+        CHILD_STALL: sessionId === options.stall ? '1' : '0',
       },
       stdout: 'pipe',
       stderr: 'pipe',
-    }),
-  );
-  const deadline = Date.now() + 5_000;
-  while (!resultPaths.every(existsSync)) {
-    expect(Date.now()).toBeLessThan(deadline); // a child never recorded its lock verdict
-    await Bun.sleep(10);
+    });
+  const spawned: ReturnType<typeof spawnChild>[] = [];
+  try {
+    for (const [index, sessionId] of sessionIds.entries()) {
+      const child = spawnChild(sessionId, index);
+      spawned.push(child);
+      options.onSpawn?.(child.pid);
+    }
+    const deadline = Date.now() + (options.timeoutMs ?? 5_000);
+    while (!resultPaths.every(existsSync)) {
+      expect(Date.now()).toBeLessThan(deadline); // a child never recorded its lock verdict
+      await Bun.sleep(10);
+    }
+    await writeFile(releasePath, '');
+    return await Promise.all(
+      spawned.map(async (child) => {
+        const stdout = new Response(child.stdout).text();
+        const stderr = new Response(child.stderr).text();
+        const exitCode = await child.exited;
+        return { stdout: await stdout, stderr: await stderr, exitCode };
+      }),
+    );
+  } finally {
+    for (const child of spawned) {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    }
+    await Promise.all(spawned.map((child) => child.exited));
   }
-  await writeFile(releasePath, '');
-  return Promise.all(
-    spawned.map(async (child) => {
-      const stdout = new Response(child.stdout).text();
-      const stderr = new Response(child.stderr).text();
-      const exitCode = await child.exited;
-      return { stdout: await stdout, stderr: await stderr, exitCode };
-    }),
-  );
 }
 
 function expectExactlyOneAcquired(results: ChildResult[]): void {
@@ -140,6 +159,19 @@ function expectExactlyOneAcquired(results: ChildResult[]): void {
   expect(outcomes.filter((outcome) => outcome === 'ACQUIRED')).toHaveLength(1);
   expect(outcomes.filter((outcome) => outcome === 'BUSY')).toHaveLength(outcomes.length - 1);
 }
+
+test('a missing contender verdict terminates and reaps every child', async () => {
+  const pids: number[] = [];
+  await expect(
+    contendViaChildren(lockPath, ['winner', 'stalled'], {
+      timeoutMs: 500,
+      stall: 'stalled',
+      onSpawn: (pid) => pids.push(pid),
+    }),
+  ).rejects.toThrow();
+  expect(pids).toHaveLength(2);
+  for (const pid of pids) expect(() => process.kill(pid, 0)).toThrow();
+});
 
 test('a second acquire against a live foreign holder is refused and returns the holder', async () => {
   const first = owner(process.pid, 'first');

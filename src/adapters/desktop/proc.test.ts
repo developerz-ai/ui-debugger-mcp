@@ -172,20 +172,24 @@ test('terminateGroup escalates to SIGKILL when the group ignores SIGTERM', async
   const dir = await mkdtemp(join(tmpdir(), 'uidbg-proc-'));
   const ready = join(dir, 'ready');
   const pid = spawnGroup(`trap '' TERM; : > ${JSON.stringify(ready)}; while :; do sleep 0.1; done`);
-  const armed = Date.now() + 5_000;
-  while (!existsSync(ready)) {
-    expect(Date.now()).toBeLessThan(armed); // the trap was never installed
-    await new Promise((resolve) => setTimeout(resolve, 20));
+  try {
+    const armed = Date.now() + 5_000;
+    while (!existsSync(ready)) {
+      expect(Date.now()).toBeLessThan(armed); // the trap was never installed
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    const started = Date.now();
+    await terminateGroup(pid, 200);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(200); // it did wait out the grace
+    const deadline = Date.now() + 3_000;
+    while (isAlive(pid)) {
+      expect(Date.now()).toBeLessThan(deadline); // survived the SIGKILL escalation
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  } finally {
+    await terminateGroup(pid, 0);
+    await rm(dir, { recursive: true, force: true });
   }
-  const started = Date.now();
-  await terminateGroup(pid, 200);
-  expect(Date.now() - started).toBeGreaterThanOrEqual(200); // it did wait out the grace
-  const deadline = Date.now() + 3_000;
-  while (isAlive(pid)) {
-    expect(Date.now()).toBeLessThan(deadline); // survived the SIGKILL escalation
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  await rm(dir, { recursive: true, force: true });
 });
 
 test('terminateGroup on an already-dead group is a no-op', async () => {
