@@ -83,27 +83,44 @@ async function contendViaChildren(
       acquiredAt: new Date().toISOString(),
     };
     const result = await acquireOwnerLock(process.env.OWNER_LOCK_PATH, owner);
+    await Bun.write(process.env.CHILD_RESULT_PATH, result.acquired ? 'ACQUIRED' : 'BUSY');
     if (result.acquired) {
-      // Stay alive until the rival has decided — its refusal needs our lock held.
-      await Bun.sleep(300);
+      // The parent releases this barrier only after every contender recorded its
+      // verdict. A fixed delay lets a slow rival begin after the winner exits.
+      while (!(await Bun.file(process.env.CHILD_RELEASE_PATH).exists())) await Bun.sleep(10);
     }
     console.log(result.acquired ? 'ACQUIRED' : 'BUSY');
     process.exit(0);
   `;
+  const resultDir = join(dirname(path), 'child-results');
+  const releasePath = join(resultDir, 'release');
+  await mkdir(resultDir);
   const env = {
     ...process.env,
     OWNER_LOCK_MODULE: join(import.meta.dir, 'owner-lock.ts'),
     PROCESS_IDENTITY_MODULE: join(import.meta.dir, 'process-identity.ts'),
     OWNER_LOCK_PATH: path,
   };
-  const spawned = sessionIds.map((sessionId) =>
+  const resultPaths = sessionIds.map((sessionId) => join(resultDir, `${sessionId}.result`));
+  const spawned = sessionIds.map((sessionId, index) =>
     Bun.spawn({
       cmd: ['bun', '-e', script],
-      env: { ...env, CHILD_SESSION_ID: sessionId },
+      env: {
+        ...env,
+        CHILD_SESSION_ID: sessionId,
+        CHILD_RESULT_PATH: resultPaths[index] ?? '',
+        CHILD_RELEASE_PATH: releasePath,
+      },
       stdout: 'pipe',
       stderr: 'pipe',
     }),
   );
+  const deadline = Date.now() + 5_000;
+  while (!resultPaths.every(existsSync)) {
+    expect(Date.now()).toBeLessThan(deadline); // a child never recorded its lock verdict
+    await Bun.sleep(10);
+  }
+  await writeFile(releasePath, '');
   return Promise.all(
     spawned.map(async (child) => {
       const stdout = new Response(child.stdout).text();

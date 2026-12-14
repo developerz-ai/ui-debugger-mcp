@@ -156,8 +156,11 @@ test('a timed-out run stays readable: get_findings serves its terminal snapshot'
 
 test('a retained snapshot never blocks the next run, and the new run supersedes it', async () => {
   const { build } = fakeBuilder();
-  const svc = makeService(build, { defaultTimeoutMs: 20 });
-  const first = await svc.start({ target: 'web', goal: 'x' });
+  // The first run must end quickly, but the successor is only being inspected.
+  // Giving both the 20ms cap made this assertion race its own timer under a busy
+  // suite, turning the proof of snapshot supersession into a timing failure.
+  const svc = makeService(build, { defaultTimeoutMs: 1_000 });
+  const first = await svc.start({ target: 'web', goal: 'x', timeoutMs: 20 });
   await tick(60);
 
   const second = await svc.start({ target: 'web', goal: 'y' }); // gate is free
@@ -224,21 +227,26 @@ test("a run's timeout ends that run only — it never aborts a replace start in 
   // old run's timeout. The timer used to run the SHUTDOWN path, which aborts any
   // start in flight: the takeover failed with "this server is shutting down".
   const gate = Promise.withResolvers<void>();
+  const parked = Promise.withResolvers<void>();
   let reads = 0;
   const spy = spyState();
   const state = {
     ...spy.state,
     foreignRun: async () => {
-      if (reads++ === 1) await gate.promise;
+      if (reads++ === 1) {
+        parked.resolve();
+        await gate.promise;
+      }
       return null;
     },
   };
   const { build, log } = fakeBuilder();
   const service = makeService(build, { state });
-  const first = await service.start({ target: 'web', goal: 'old', timeoutMs: 15 });
+  const first = await service.start({ target: 'web', goal: 'old', timeoutMs: 100 });
 
   const takeover = service.start({ target: 'web', goal: 'new', replace: true });
-  await tick(50); // the old run's cap fires while the takeover is parked
+  await parked.promise; // the takeover is parked before the old run's cap fires
+  await waitForAutoEnd();
   expect(log.adapters[0]?.closeCalls).toBe(1);
   gate.resolve();
 

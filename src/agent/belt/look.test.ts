@@ -764,10 +764,13 @@ test('the per-call deadline timer is cleared once the vision call settles', asyn
     fakeRecorder().recorder,
     undefined,
     undefined,
-    15,
+    100,
   );
   await look.execute?.({ question: 'q' }, lookOptions(new AbortController().signal));
-  await new Promise((resolve) => setTimeout(resolve, 40));
+  // Let a live deadline fire after the completed request. The cap must leave
+  // room for suite scheduling before the model call, otherwise this probes a
+  // startup race instead of whether `finally` clears the timer.
+  await new Promise((resolve) => setTimeout(resolve, 200));
   // A live timer would have aborted the (finished) call's signal by now.
   expect(seenSignals[0]?.aborted).toBe(false);
 });

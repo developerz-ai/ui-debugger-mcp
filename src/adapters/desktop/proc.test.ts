@@ -111,25 +111,37 @@ test('makeExec rejects a call that RESOLVES after its deadline instead of return
   // failure. A controlled clock, injected through `makeExec`'s `now` seam (the same
   // injected-seam doctrine as `DesktopAdapterInit.atspi` — never a global clock patch,
   // which leaks into every test file running alongside), walks that race
-  // deterministically: the child exits successfully inside its 300ms cap, but the
+  // deterministically: the child exits successfully inside its 1s cap, but the
   // seam's clock is pushed past the deadline while it runs, so the result lands late.
   // The assertion requires the late-RESOLUTION error specifically — the per-invocation
   // cap error (`timed out after Nms`) must NOT satisfy it, so deleting the guard fails
   // here instead of passing silently.
   const dir = await mkdtemp(join(tmpdir(), 'uidbg-proc-'));
   const go = join(dir, 'go');
+  const ready = join(dir, 'ready');
   let nowMs = 0;
   const exec = makeExec(process.env, 10_000, () => nowMs);
-  const promise = exec(
+  const outcome = exec(
     'sh',
-    ['-c', `while [ ! -e ${JSON.stringify(go)} ]; do sleep 0.02; done; printf late`],
-    { deadline: nowMs + 300 }, // cap = 300ms — the child finishes inside it
+    [
+      '-c',
+      `: > ${JSON.stringify(ready)}; while [ ! -e ${JSON.stringify(go)} ]; do sleep 0.02; done; printf late`,
+    ],
+    { deadline: nowMs + 5_000 }, // cap = 5s — enough real time for suite scheduling
+  ).then(
+    () => null,
+    (error: unknown) => error,
   );
-  await new Promise((resolve) => setTimeout(resolve, 50)); // the child is up, polling
-  nowMs = 500; // the budget expires while the child is still running
+  const armed = Date.now() + 5_000;
+  while (!existsSync(ready)) {
+    expect(Date.now()).toBeLessThan(armed); // the child never reached its polling loop
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  nowMs = 6_000; // the budget expires while the child is still running
   await writeFile(go, ''); // unblock it — it now exits successfully, but past the deadline
-  await expect(promise).rejects.toThrow(ExecTimeoutError);
-  await expect(promise).rejects.toThrow(/resolved after its deadline/);
+  const error = await outcome;
+  expect(error).toBeInstanceOf(ExecTimeoutError);
+  expect((error as Error).message).toMatch(/resolved after its deadline/);
   await rm(dir, { recursive: true, force: true });
 });
 

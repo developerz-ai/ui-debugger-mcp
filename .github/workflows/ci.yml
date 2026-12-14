@@ -27,7 +27,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4.3"
+          bun-version: "1.4.5"
 
       - uses: actions/setup-node@v7
         with:
@@ -150,7 +150,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4.3"
+          bun-version: "1.4.5"
 
       # The floor from package.json engines.node (">=22"). bin/smoke-packed
       # installs the tarball with npm_config_engine_strict=true, so a package
