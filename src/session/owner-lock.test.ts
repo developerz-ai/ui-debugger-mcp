@@ -128,9 +128,19 @@ async function contendViaChildren(
       spawned.push(child);
       options.onSpawn?.(child.pid);
     }
+    if (options.stall) {
+      const winnerPath = resultPaths[0];
+      if (!winnerPath) throw new Error('missing winner result path');
+      const startupDeadline = Date.now() + 5_000;
+      while (!existsSync(winnerPath)) {
+        if (Date.now() >= startupDeadline) throw new Error('winner startup timed out');
+        await Bun.sleep(10);
+      }
+      expect(await readFile(winnerPath, 'utf8')).toBe('ACQUIRED');
+    }
     const deadline = Date.now() + (options.timeoutMs ?? 5_000);
     while (!resultPaths.every(existsSync)) {
-      expect(Date.now()).toBeLessThan(deadline); // a child never recorded its lock verdict
+      if (Date.now() >= deadline) throw new Error('a child never recorded its lock verdict');
       await Bun.sleep(10);
     }
     await writeFile(releasePath, '');
@@ -168,10 +178,10 @@ test('a missing contender verdict terminates and reaps every child', async () =>
       stall: 'stalled',
       onSpawn: (pid) => pids.push(pid),
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow('a child never recorded its lock verdict');
   expect(pids).toHaveLength(2);
   for (const pid of pids) expect(() => process.kill(pid, 0)).toThrow();
-});
+}, 10_000);
 
 test('a second acquire against a live foreign holder is refused and returns the holder', async () => {
   const first = owner(process.pid, 'first');

@@ -111,7 +111,7 @@ test('makeExec rejects a call that RESOLVES after its deadline instead of return
   // failure. A controlled clock, injected through `makeExec`'s `now` seam (the same
   // injected-seam doctrine as `DesktopAdapterInit.atspi` — never a global clock patch,
   // which leaks into every test file running alongside), walks that race
-  // deterministically: the child exits successfully inside its 1s cap, but the
+  // deterministically: the child exits successfully inside its 5s cap, but the
   // seam's clock is pushed past the deadline while it runs, so the result lands late.
   // The assertion requires the late-RESOLUTION error specifically — the per-invocation
   // cap error (`timed out after Nms`) must NOT satisfy it, so deleting the guard fails
@@ -132,17 +132,21 @@ test('makeExec rejects a call that RESOLVES after its deadline instead of return
     () => null,
     (error: unknown) => error,
   );
-  const armed = Date.now() + 5_000;
-  while (!existsSync(ready)) {
-    expect(Date.now()).toBeLessThan(armed); // the child never reached its polling loop
-    await new Promise((resolve) => setTimeout(resolve, 20));
+  try {
+    const armed = Date.now() + 5_000;
+    while (!existsSync(ready)) {
+      expect(Date.now()).toBeLessThan(armed); // the child never reached its polling loop
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    nowMs = 6_000; // the budget expires while the child is still running
+    await writeFile(go, ''); // unblock it — it now exits successfully, but past the deadline
+    const error = await outcome;
+    expect(error).toBeInstanceOf(ExecTimeoutError);
+    expect((error as Error).message).toMatch(/resolved after its deadline/);
+  } finally {
+    await outcome;
+    await rm(dir, { recursive: true, force: true });
   }
-  nowMs = 6_000; // the budget expires while the child is still running
-  await writeFile(go, ''); // unblock it — it now exits successfully, but past the deadline
-  const error = await outcome;
-  expect(error).toBeInstanceOf(ExecTimeoutError);
-  expect((error as Error).message).toMatch(/resolved after its deadline/);
-  await rm(dir, { recursive: true, force: true });
 });
 
 test('makeExec resolves normally when the deadline is still in the future', async () => {
