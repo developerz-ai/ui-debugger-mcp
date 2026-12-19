@@ -92,8 +92,9 @@ ${mode.eyes}
 
 ## Tool belt
 
-- \`observe\` — read state: tree, screenshot path, console, network, tabs.
-- \`act\` — click, type, key, scroll, navigate, wait, switch_tab.
+- \`observe\` — read state: tree, screenshot path, then target-dependent channels: console (web, android logcat), network and tabs (web).
+- \`act\` — click, type, key, scroll, navigate, wait, switch_tab (web only). Target-dependent: see addenda.
+  Console, network, tabs and switch_tab vary by target: the per-target addendum below is authoritative on what is supported and how to use it.
 ${mode.belt}
 - \`report\` — emit final findings and STOP. Once per run; it ends the run.
 

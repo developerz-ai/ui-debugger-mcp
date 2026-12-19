@@ -22,7 +22,11 @@
  */
 
 import { expect, test } from 'bun:test';
+import { ANDROID_FILTER_KEYS } from '../../adapters/android/uiautomator.js';
+import { NODE_FILTER_KEYS } from '../../adapters/browser/filters.js';
+import { CONSOLE_FILTER_KEYS, NETWORK_FILTER_KEYS } from '../../adapters/browser/log-filters.js';
 import type { Adapter, Node } from '../../adapters/contract.js';
+import { DESKTOP_FILTER_KEYS } from '../../adapters/desktop/atspi.js';
 import {
   BUG_KINDS,
   BugSchema,
@@ -121,6 +125,166 @@ function nativeAdapter(nodes: Node[]): Adapter {
   };
 }
 
+/**
+ * The keys each observe CHANNEL accepts on a target. The belt forwards filters
+ * to the channel's own allowlist: a network key in a console example throws
+ * there, so a flat per-target union would let that drift through. An absent
+ * channel means the target supports no filters for it (desktop has neither
+ * console nor network), so any example teaching one is drift.
+ */
+const CHANNEL_FILTER_KEYS: Record<string, Record<string, readonly string[]>> = {
+  web: {
+    tree: NODE_FILTER_KEYS,
+    console: CONSOLE_FILTER_KEYS,
+    network: NETWORK_FILTER_KEYS,
+  },
+  desktop: { tree: DESKTOP_FILTER_KEYS },
+  android: { tree: ANDROID_FILTER_KEYS, console: ANDROID_FILTER_KEYS },
+};
+
+const FILTER_PROMPTS: Record<string, readonly [string, string]> = {
+  'web addendum': ['web', WEB_ADDENDUM_PROMPT],
+  'desktop addendum': ['desktop', DESKTOP_ADDENDUM_PROMPT],
+  'android addendum': ['android', ANDROID_ADDENDUM_PROMPT],
+};
+
+/**
+ * One taught `filters:{…}` example: which observe kind it belongs to and every
+ * key it uses. Split only outside quotes/brackets so values like
+ * `resource_in:["script","image"]` are never mistaken for keys. When several
+ * keys share one example, every one of them is checked.
+ */
+interface FilterExample {
+  kind: string;
+  keys: string[];
+}
+
+/**
+ * Every filter example in one prompt.
+ *
+ * Keys are read as raw text: `bogus_key`, `bogusKey` and `"bogusKey"` must all
+ * reach the allowlist check, not be skipped by a lowercase-only pattern.
+ * Unreadable keys/kinds are thrown, never dropped.
+ */
+function taughtFilterExamples(prompt: string): FilterExample[] {
+  const examples: FilterExample[] = [];
+  for (const match of prompt.matchAll(/filters:\{([^}]*)\}/g)) {
+    // The example's kind is its nearest preceding `kind:"…"`; filters on their
+    // own line inherit the last kind taught in the same section. Without one,
+    // there is no channel-specific allowlist to check the keys against.
+    // Unrecognised kinds are kept: the allowlist lookup below rejects them,
+    // rather than skipping the example.
+    const before = prompt.slice(0, match.index);
+    const kind = [...before.matchAll(/kind:"([^"]*)"/g)].at(-1)?.[1];
+    if (kind === undefined) {
+      throw new Error(`a filters:{…} example has no preceding observe kind`);
+    }
+
+    let depth = 0;
+    let quoted = false;
+    let start = 0;
+    const entries: string[] = [];
+    const body = match[1] ?? '';
+    for (let i = 0; i < body.length; i += 1) {
+      const char = body.charAt(i);
+      if (char === '"') quoted = !quoted;
+      else if (!quoted && (char === '[' || char === '{')) depth += 1;
+      else if (!quoted && (char === ']' || char === '}')) depth -= 1;
+      else if (char === ',' && !quoted && depth === 0) {
+        entries.push(body.slice(start, i));
+        start = i + 1;
+      }
+    }
+    entries.push(body.slice(start));
+
+    const keys: string[] = [];
+    for (const entry of entries) {
+      const colon = entry.indexOf(':');
+      if (colon < 0) {
+        throw new Error(`a filters:{…} entry has no key: ${JSON.stringify(entry.trim())}`);
+      }
+      const rawKey = entry.slice(0, colon).trim();
+      const key = /^"(.*)"$/.exec(rawKey)?.[1] ?? rawKey;
+      if (key.length === 0 || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
+        throw new Error(`a filters:{…} entry has an unreadable key: ${JSON.stringify(rawKey)}`);
+      }
+      keys.push(key);
+    }
+    if (keys.length === 0) throw new Error(`a filters:{…} example teaches no keys`);
+    examples.push({ kind, keys });
+  }
+  return examples;
+}
+
+/**
+ * Check one prompt's filter examples against the allowlists for their channels.
+ * Throws on any drift; `what` only labels the failure.
+ */
+function assertTaughtFilters(what: string, target: string, prompt: string): void {
+  const examples = taughtFilterExamples(prompt);
+  for (const { kind, keys } of examples) {
+    const allowed = CHANNEL_FILTER_KEYS[target]?.[kind];
+    if (allowed === undefined) {
+      throw new Error(`${what}: no ${target} filter allowlist for observe kind "${kind}"`);
+    }
+    for (const key of keys) {
+      if (!allowed.includes(key)) {
+        throw new Error(
+          `${what}: filters:{${key}:…} is not an allowed ${target} ${kind} filter key`,
+        );
+      }
+    }
+  }
+}
+
+test('every filter key taught by an addendum is accepted by its observe channel', () => {
+  for (const [name, [target, prompt]] of Object.entries(FILTER_PROMPTS)) {
+    assertTaughtFilters(name, target, prompt);
+  }
+});
+
+test('the filter-key guard rejects bogus, quoted and wrong-channel keys', () => {
+  const prompt = WEB_ADDENDUM_PROMPT;
+  expect(() => assertTaughtFilters('web addendum', 'web', prompt)).not.toThrow();
+
+  // An unquoted camelCase key is still a key: the old guard's lowercase-only
+  // pattern skipped it, so the real adapter's `unknown console filter` never
+  // had a chance to fail the guard.
+  const bogus = prompt.replace('filters:{level_eq:', 'filters:{bogusKey: 1, level_eq:');
+  expect(bogus).not.toBe(prompt);
+  expect(() => assertTaughtFilters('mutated', 'web', bogus)).toThrow(/bogusKey/);
+
+  // Nor does quoting the key hide it.
+  const quoted = prompt.replace('filters:{level_eq:', 'filters:{"bogusKey": 1, level_eq:');
+  expect(quoted).not.toBe(prompt);
+  expect(() => assertTaughtFilters('mutated', 'web', quoted)).toThrow(/bogusKey/);
+
+  // Same for a lowercase unknown key (the exact shape the old pattern accepted
+  // when it was the whole key, before it skipped non-lowercase ones).
+  const snake = prompt.replace('filters:{level_eq:', 'filters:{bogus_key: 1, level_eq:');
+  expect(snake).not.toBe(prompt);
+  expect(() => assertTaughtFilters('mutated', 'web', snake)).toThrow(/bogus_key/);
+
+  // A key valid for another channel still fails where it is taught: the belt
+  // forwards it to the console allowlist, which rejects it.
+  const wrongChannel = prompt.replace('filters:{level_eq:"error"}', 'filters:{status_gte:400}');
+  expect(wrongChannel).not.toBe(prompt);
+  expect(CHANNEL_FILTER_KEYS.web?.network).toContain('status_gte');
+  expect(() => assertTaughtFilters('mutated', 'web', wrongChannel)).toThrow(
+    /not an allowed web console filter key/,
+  );
+
+  // And a key taught in an example whose channel has no allowlist at all must
+  // also fail, never be skipped.
+  expect(() =>
+    assertTaughtFilters(
+      'mutated',
+      'desktop',
+      DESKTOP_ADDENDUM_PROMPT + '\n`observe({kind:"network", filters:{status_gte:400}})`',
+    ),
+  ).toThrow(/no desktop filter allowlist for observe kind "network"/);
+});
+
 test('the native addenda teach the exact `target` form the belt emits for them', async () => {
   // Both addenda order the driver to COPY a node's `target` verbatim, so a target
   // in web syntax (`role=button[name="Save" i]`) means every click and type on
@@ -147,13 +311,31 @@ test('the native addenda teach the exact `target` form the belt emits for them',
   }
 });
 
-test('the native addenda declare tabs + switch_tab unsupported (the belt throws on both)', () => {
+test('the native addenda label every unsupported operation next to its mention', () => {
+  // Each unsupported op must be declared unsupported IN ITS OWN MENTION BLOCK.
+  // A blanket "unsupported" elsewhere would pass while the driver is still told
+  // to call one of them; checking each block separately catches that mutation.
+  const unsupported: Record<string, readonly string[]> = {
+    'desktop addendum': ['kind:"console"', 'kind:"network"', 'kind:"tabs"', 'action:"switch_tab"'],
+    'android addendum': ['kind:"network"', 'kind:"tabs"', 'action:"switch_tab"'],
+  };
   for (const [name, prompt] of Object.entries(NATIVE_PROMPTS)) {
-    const block = prompt.split('\n\n').find((part) => part.includes('kind:"tabs"'));
-    if (block === undefined) throw new Error(`${name}: never mentions observe({kind:"tabs"})`);
-    expect(block).toContain('switch_tab');
-    expect(block).toContain('unsupported');
+    const blocks = prompt.split('\n\n');
+    for (const op of unsupported[name] ?? []) {
+      const block = blocks.find((part) => part.includes(op));
+      if (block === undefined) throw new Error(`${name}: never mentions ${op}`);
+      expect(block).toContain('unsupported');
+    }
   }
+  // Android's console IS supported (logcat); it must not be labelled unsupported.
+  const androidConsole = ANDROID_ADDENDUM_PROMPT.split('\n\n').find((part) =>
+    part.includes('kind:"console"'),
+  );
+  if (androidConsole === undefined) {
+    throw new Error('android addendum: never mentions the logcat console');
+  }
+  expect(androidConsole).toContain('logcat');
+  expect(androidConsole).not.toMatch(/unsupported|error out/);
 });
 
 test('the native addenda do not sell `observe({kind:"screenshot"})` as vision', () => {
@@ -170,10 +352,53 @@ test('the native addenda do not sell `observe({kind:"screenshot"})` as vision', 
 });
 
 test('the base prompt\'s "act" belt line lists exactly ACT_ACTIONS, in order', () => {
-  const match = debugAgentPrompt(false).match(/`act` — ([^.]+)\./);
+  // The target qualifier after the verbs is guidance, not another action: keep
+  // comparing the enumerated verbs verbatim (renaming/dropping one must fail),
+  // while allowing switch_tab to say where it is supported.
+  const match = debugAgentPrompt(false).match(/`act` — ([^\n]+)/);
   expect(match).not.toBeNull();
-  const verbs = (match?.[1] ?? '').split(',').map((verb) => verb.trim());
-  expect(verbs).toEqual([...ACT_ACTIONS]);
+  const listed = (match?.[1] ?? '').split(',');
+  // The last verb may carry a parenthetical availability note on the same line;
+  // allow only that shape, never a renamed or dropped verb.
+  expect(listed.length).toBe(ACT_ACTIONS.length);
+  expect(listed.slice(0, -1).map((verb) => verb.trim())).toEqual(ACT_ACTIONS.slice(0, -1));
+  expect(listed.at(-1)?.trim()).toMatch(new RegExp(`^${ACT_ACTIONS.at(-1)}[\\s(]`));
+  for (const selfLook of [false, true]) {
+    const prompt = debugAgentPrompt(selfLook);
+    for (const verb of ACT_ACTIONS) {
+      expect(prompt).toContain(verb);
+    }
+    expect(prompt).toMatch(/`observe` — read state: tree, screenshot path/);
+  }
+});
+
+/**
+ * The belt is shared by every target, but four channels are not: console exists
+ * on web and android (logcat), network/tabs/switch_tab are web-only, and the
+ * per-target addendum is the authority. An unqualified base list used to send
+ * desktop/android drivers into calls that throw, or told them Android has no
+ * console at all.
+ */
+test('the base belt qualifies target-dependent channels in both eye modes', () => {
+  for (const [name, prompt] of Object.entries(BASE_PROMPTS)) {
+    const belt = prompt.split('## Tool belt')[1]?.split('## ')[0] ?? '';
+    expect(belt).toContain('- `observe` — read state: tree, screenshot path');
+    for (const channel of ['console', 'network', 'tabs', 'switch_tab']) {
+      const mention = belt
+        .split('\n')
+        .find((line) => line.includes(channel) && /target-dependent|vary by target/i.test(line));
+      if (mention === undefined) {
+        throw new Error(`${name}: belt never qualifies ${channel} as target-dependent`);
+      }
+      if (channel === 'switch_tab') {
+        expect(mention).toMatch(/target-dependent/i);
+      }
+    }
+    expect(belt).toMatch(/per-target addendum/);
+    // Android DOES have a console (logcat); never teach otherwise.
+    expect(belt).not.toMatch(/android[^\n.]*(no|without|unsupported|lacks)[^\n.]*console/i);
+    expect(belt).not.toMatch(/console[^\n.]*(not|never|unsupported)[^\n.]*(android|logcat)/i);
+  }
 });
 
 // --- the findings vocabulary (severity / kind / terminal status) -------------
