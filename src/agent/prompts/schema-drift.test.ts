@@ -168,14 +168,18 @@ interface FilterExample {
  */
 function taughtFilterExamples(prompt: string): FilterExample[] {
   const examples: FilterExample[] = [];
-  for (const match of prompt.matchAll(/filters:\{([^}]*)\}/g)) {
+  for (const match of prompt.matchAll(/filters\s*:\s*\{([^}]*)\}/g)) {
     // The example's kind is its nearest preceding `kind:"…"`; filters on their
     // own line inherit the last kind taught in the same section. Without one,
     // there is no channel-specific allowlist to check the keys against.
     // Unrecognised kinds are kept: the allowlist lookup below rejects them,
     // rather than skipping the example.
     const before = prompt.slice(0, match.index);
-    const kind = [...before.matchAll(/kind:"([^"]*)"/g)].at(-1)?.[1];
+    const callStart = before.lastIndexOf('observe(');
+    const callEnd = callStart < 0 ? -1 : prompt.indexOf(')', callStart);
+    const context =
+      callStart >= 0 && callEnd > match.index ? prompt.slice(callStart, callEnd) : before;
+    const kind = [...context.matchAll(/kind\s*:\s*"([^"]*)"/g)].at(-1)?.[1];
     if (kind === undefined) {
       throw new Error(`a filters:{…} example has no preceding observe kind`);
     }
@@ -265,6 +269,21 @@ test('the filter-key guard rejects bogus, quoted and wrong-channel keys', () => 
   expect(snake).not.toBe(prompt);
   expect(() => assertTaughtFilters('mutated', 'web', snake)).toThrow(/bogus_key/);
 
+  expect(() =>
+    assertTaughtFilters(
+      'mutated',
+      'web',
+      `${prompt}\n\`observe({kind:"console", filters: {bogus_key:1}})\``,
+    ),
+  ).toThrow(/bogus_key/);
+  expect(() =>
+    assertTaughtFilters(
+      'mutated',
+      'web',
+      `${prompt}\n\`observe({filters:{status_gte:400},kind:"console"})\``,
+    ),
+  ).toThrow(/not an allowed web console filter key/);
+
   // A key valid for another channel still fails where it is taught: the belt
   // forwards it to the console allowlist, which rejects it.
   const wrongChannel = prompt.replace('filters:{level_eq:"error"}', 'filters:{status_gte:400}');
@@ -280,7 +299,7 @@ test('the filter-key guard rejects bogus, quoted and wrong-channel keys', () => 
     assertTaughtFilters(
       'mutated',
       'desktop',
-      DESKTOP_ADDENDUM_PROMPT + '\n`observe({kind:"network", filters:{status_gte:400}})`',
+      `${DESKTOP_ADDENDUM_PROMPT}\n\`observe({kind:"network", filters:{status_gte:400}})\``,
     ),
   ).toThrow(/no desktop filter allowlist for observe kind "network"/);
 });
@@ -311,6 +330,21 @@ test('the native addenda teach the exact `target` form the belt emits for them',
   }
 });
 
+function assertNativeUnsupported(name: string, prompt: string, ops: readonly string[]): void {
+  const sentences = prompt.split(/[.\n]/);
+  for (const op of ops) {
+    const mentions = sentences.filter((sentence) => sentence.includes(op));
+    if (mentions.length === 0) throw new Error(`${name}: never mentions ${op}`);
+    for (const sentence of mentions) {
+      const declaration = sentence.match(
+        /^(?:\s*`(?:observe|act)\(\{(?:kind|action):"[^"]+"\}\)`(?:\s+and\s+|\s+))+(?:is|are) \*\*unsupported\*\*/,
+      );
+      expect(declaration).not.toBeNull();
+      expect(sentence.slice(declaration?.[0].length ?? 0)).not.toContain(op);
+    }
+  }
+}
+
 test('the native addenda label every unsupported operation next to its mention', () => {
   // Each unsupported op must be declared unsupported IN ITS OWN MENTION BLOCK.
   // A blanket "unsupported" elsewhere would pass while the driver is still told
@@ -320,12 +354,7 @@ test('the native addenda label every unsupported operation next to its mention',
     'android addendum': ['kind:"network"', 'kind:"tabs"', 'action:"switch_tab"'],
   };
   for (const [name, prompt] of Object.entries(NATIVE_PROMPTS)) {
-    const blocks = prompt.split('\n\n');
-    for (const op of unsupported[name] ?? []) {
-      const block = blocks.find((part) => part.includes(op));
-      if (block === undefined) throw new Error(`${name}: never mentions ${op}`);
-      expect(block).toContain('unsupported');
-    }
+    assertNativeUnsupported(name, prompt, unsupported[name] ?? []);
   }
   // Android's console IS supported (logcat); it must not be labelled unsupported.
   const androidConsole = ANDROID_ADDENDUM_PROMPT.split('\n\n').find((part) =>
@@ -336,6 +365,32 @@ test('the native addenda label every unsupported operation next to its mention',
   }
   expect(androidConsole).toContain('logcat');
   expect(androidConsole).not.toMatch(/unsupported|error out/);
+});
+
+test('unsupported declarations do not excuse later calls or unrelated labels', () => {
+  const ops = ['action:"switch_tab"'];
+  expect(() => assertNativeUnsupported('android', ANDROID_ADDENDUM_PROMPT, ops)).not.toThrow();
+  expect(() =>
+    assertNativeUnsupported(
+      'android',
+      `${ANDROID_ADDENDUM_PROMPT}\nCall \`act({action:"switch_tab"})\`.`,
+      ops,
+    ),
+  ).toThrow();
+  expect(() =>
+    assertNativeUnsupported(
+      'android',
+      `${ANDROID_ADDENDUM_PROMPT}\n\`act({action:"switch_tab"})\` works; hover is unsupported.`,
+      ops,
+    ),
+  ).toThrow();
+  expect(() =>
+    assertNativeUnsupported(
+      'android',
+      `${ANDROID_ADDENDUM_PROMPT}\n\`act({action:"switch_tab"})\` is **unsupported** but call \`act({action:"switch_tab"})\` anyway.`,
+      ops,
+    ),
+  ).toThrow();
 });
 
 test('the native addenda do not sell `observe({kind:"screenshot"})` as vision', () => {
@@ -351,18 +406,28 @@ test('the native addenda do not sell `observe({kind:"screenshot"})` as vision', 
   }
 });
 
-test('the base prompt\'s "act" belt line lists exactly ACT_ACTIONS, in order', () => {
+function assertActVerbs(prompt: string): void {
   // The target qualifier after the verbs is guidance, not another action: keep
   // comparing the enumerated verbs verbatim (renaming/dropping one must fail),
   // while allowing switch_tab to say where it is supported.
-  const match = debugAgentPrompt(false).match(/`act` — ([^\n]+)/);
+  const match = prompt.match(/`act` — ([^\n]+)/);
   expect(match).not.toBeNull();
-  const listed = (match?.[1] ?? '').split(',');
+  const listed = (match?.[1] ?? '')
+    .split('.')[0]
+    ?.replace(/\s*\([^()]*\)\s*$/, '')
+    .split(',')
+    .map((verb) => verb.trim());
   // The last verb may carry a parenthetical availability note on the same line;
   // allow only that shape, never a renamed or dropped verb.
-  expect(listed.length).toBe(ACT_ACTIONS.length);
-  expect(listed.slice(0, -1).map((verb) => verb.trim())).toEqual(ACT_ACTIONS.slice(0, -1));
-  expect(listed.at(-1)?.trim()).toMatch(new RegExp(`^${ACT_ACTIONS.at(-1)}[\\s(]`));
+  expect(listed).toEqual([...ACT_ACTIONS]);
+}
+
+test('the base prompt\'s "act" belt line lists exactly ACT_ACTIONS, in order', () => {
+  const original = debugAgentPrompt(false);
+  assertActVerbs(original);
+  const mutated = original.replace('switch_tab (web only)', 'switch_tab or hover (web only)');
+  expect(mutated).not.toBe(original);
+  expect(() => assertActVerbs(mutated)).toThrow();
   for (const selfLook of [false, true]) {
     const prompt = debugAgentPrompt(selfLook);
     for (const verb of ACT_ACTIONS) {
@@ -379,25 +444,51 @@ test('the base prompt\'s "act" belt line lists exactly ACT_ACTIONS, in order', (
  * desktop/android drivers into calls that throw, or told them Android has no
  * console at all.
  */
+function assertBeltAvailability(name: string, prompt: string): void {
+  const belt = prompt.split('## Tool belt')[1]?.split('## ')[0] ?? '';
+  expect(belt).toContain('- `observe` — read state: tree, screenshot path');
+  const observe = belt.split('\n').find((line) => line.startsWith('- `observe`'));
+  expect(observe).toBe(
+    '- `observe` — read state: tree, screenshot path, then target-dependent channels: console (web, android logcat), network and tabs (web).',
+  );
+  for (const channel of ['console', 'network', 'tabs', 'switch_tab']) {
+    const tool = channel === 'switch_tab' ? 'act' : 'observe';
+    const mention = belt
+      .split('\n')
+      .find(
+        (line) =>
+          line.startsWith(`- \`${tool}\``) &&
+          line.includes(channel) &&
+          /target-dependent/i.test(line),
+      );
+    if (mention === undefined) {
+      throw new Error(`${name}: belt never qualifies ${channel} as target-dependent`);
+    }
+    if (channel === 'switch_tab') {
+      expect(mention).toMatch(/target-dependent/i);
+    }
+  }
+  expect(belt).toMatch(/per-target addendum/);
+  // Android DOES have a console (logcat); never teach otherwise.
+  expect(belt).not.toMatch(/android[^\n.]*(no|without|unsupported|lacks)[^\n.]*console/i);
+  expect(belt).not.toMatch(/console[^\n.]*(not|never|unsupported)[^\n.]*(android|logcat)/i);
+}
+
 test('the base belt qualifies target-dependent channels in both eye modes', () => {
   for (const [name, prompt] of Object.entries(BASE_PROMPTS)) {
-    const belt = prompt.split('## Tool belt')[1]?.split('## ')[0] ?? '';
-    expect(belt).toContain('- `observe` — read state: tree, screenshot path');
-    for (const channel of ['console', 'network', 'tabs', 'switch_tab']) {
-      const mention = belt
-        .split('\n')
-        .find((line) => line.includes(channel) && /target-dependent|vary by target/i.test(line));
-      if (mention === undefined) {
-        throw new Error(`${name}: belt never qualifies ${channel} as target-dependent`);
-      }
-      if (channel === 'switch_tab') {
-        expect(mention).toMatch(/target-dependent/i);
-      }
-    }
-    expect(belt).toMatch(/per-target addendum/);
-    // Android DOES have a console (logcat); never teach otherwise.
-    expect(belt).not.toMatch(/android[^\n.]*(no|without|unsupported|lacks)[^\n.]*console/i);
-    expect(belt).not.toMatch(/console[^\n.]*(not|never|unsupported)[^\n.]*(android|logcat)/i);
+    assertBeltAvailability(name, prompt);
+    const mutated = prompt.replace(
+      'then target-dependent channels:',
+      'channels available on every target:',
+    );
+    expect(mutated).not.toBe(prompt);
+    expect(() => assertBeltAvailability(name, mutated)).toThrow();
+    const contradictory = prompt.replace(
+      'network and tabs (web).',
+      'network and tabs (web) work on every target.',
+    );
+    expect(contradictory).not.toBe(prompt);
+    expect(() => assertBeltAvailability(name, contradictory)).toThrow();
   }
 });
 
