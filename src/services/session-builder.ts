@@ -179,11 +179,31 @@ export function createCaptureSink(
   };
 }
 
+/**
+ * Prompt addendum per adapter kind — one per shipped adapter.
+ *
+ * `satisfies` (not `:`) keeps the literal values while tying the keys to
+ * `Target['adapter']`: a new config adapter kind without an addendum is a type
+ * error, and an entry without a schema kind is an excess-property error.
+ */
+const ADDENDUM_TARGETS = {
+  browser: 'web',
+  desktop: 'desktop',
+  android: 'android',
+} satisfies Record<Target['adapter'], TargetName>;
+
 /** Map a config adapter kind to its prompt addendum target — one per shipped adapter. */
 function addendumTarget(adapter: Target['adapter']): TargetName {
-  if (adapter === 'browser') return 'web';
-  if (adapter === 'desktop') return 'desktop';
-  return 'android';
+  switch (adapter) {
+    case 'browser':
+    case 'desktop':
+    case 'android':
+      return ADDENDUM_TARGETS[adapter];
+    default: {
+      const unreachable: never = adapter;
+      throw new ConfigError(`unknown adapter type: ${unreachable}`);
+    }
+  }
 }
 
 /**
