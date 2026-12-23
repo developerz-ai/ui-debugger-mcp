@@ -35,6 +35,9 @@ code, asks again. Loop until the UI works. No human clicking.
 ## Architecture
 
 - `src/main.ts` — CLI entry (help/version/init/status/stop).
+- `src/cli/help.ts` — help and version
+- `src/cli/init.ts` — scaffold
+- `src/cli/control.ts` — status and stop
 - `src/boot.ts` — server boot: owner-lock gate → config → workspace → provider/models → stdio MCP server.
 - `src/mcp/` — MCP server, tool defs (few fat tools, NOT one-per-action).
 - `src/agent/` — debug agent (Vercel AI SDK loop). The **fast guy** (driver) +
@@ -290,6 +293,8 @@ only; it is NOT a public CLI subcommand (`main.ts` dispatches only init/status/s
 
 - Files ≤ 500 LOC. One responsibility per file.
 - Zod at every boundary (config, MCP input, findings).
+- **Findings boundary**: `src/findings/schema.ts` defines the full findings shape.
+  - {@link StepSchema}, {@link BugSchema}, {@link VisualIssueSchema}, {@link FindingsSchema}
 - Custom error classes. Never generic `Error`.
 - Strict TS, no `any`. Biome gates.
 - Fail fast. Surface errors loud. No silent fallback.
