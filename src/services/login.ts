@@ -100,7 +100,7 @@ const NAVIGATION_SETTLE_MS = 5_000;
 const SETTLE_CONFIRM_MS = 2_000;
 
 /** Gap between two URL observations while the proof waits for a redirect to land. */
-const OBSERVATION_INTERVAL_MS = 250;
+const OBSERVATION_INTERVAL_MS = 100;
 
 /** How long a field may take to RENDER after `load` (an SPA mounts its form late; `find` does not wait). */
 const FORM_RENDER_MS = 3_000;
