@@ -135,7 +135,7 @@ function integrationStep(step: WorkflowStep): boolean {
 }
 
 // Any step naming the integration file on an EXECUTABLE run line must run the
-// suite by itself: exactly `bun test <file>`, no SKIP_BROWSER_INTEGRATION env,
+// suite by itself: exactly `bun test <file>`, no SKIP_* env,
 // no `if:` gate, no non-fatal `continue-on-error: true`. A shell comment keeps
 // its `#`, so it cannot pass the exact-command assertion.
 //
@@ -146,7 +146,7 @@ function assertIsolatedIntegrationSteps(steps: WorkflowStep[]) {
   expect(isolated).toHaveLength(1);
   for (const step of isolated) {
     expect(step.run.some((line) => line === INTEGRATION_COMMAND)).toBe(true);
-    expect(step.env.some((line) => line.startsWith('SKIP_BROWSER_INTEGRATION:'))).toBe(false);
+    expect(step.env.some((line) => line.startsWith('SKIP_'))).toBe(false);
     expect(step.raw).not.toMatch(/^ {8}if:/m);
     expect(step.raw).not.toMatch(/^ {8}continue-on-error:\s*true(?:\s+#.*)?\s*$/m);
   }
@@ -276,6 +276,7 @@ describe('CI integration coverage', () => {
 
     const mutants = {
       skipEnv: `${base}\n        env:\n          SKIP_BROWSER_INTEGRATION: "1"`,
+      skipAllBrowsers: `${base}\n        env:\n          SKIP_BROWSER_TESTS: "1"`,
       conditional: `        if: false\n${base}`,
       nonFatal: `${base}\n        continue-on-error: true`,
       commentedNonFatal: `${base}\n        continue-on-error: true # integration`,

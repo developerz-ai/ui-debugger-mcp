@@ -79,6 +79,9 @@ const CHROME = findChrome();
 // Bun of the time, not from load: `bun test` runs files one after another in one process, and
 // the June tree still fails 2 runs of 4 on Bun 1.2.19 and none of 4 on 1.5.0.
 const RUN_INTEGRATION = CHROME && !process.env.SKIP_BROWSER_INTEGRATION;
+if (process.env.CI && !CHROME && !process.env.SKIP_BROWSER_INTEGRATION) {
+  throw new Error('no Chromium found: in CI this suite must run, not skip');
+}
 
 // ---------------------------------------------------------------------------
 // Fixture HTML
