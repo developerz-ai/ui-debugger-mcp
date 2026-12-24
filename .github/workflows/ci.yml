@@ -181,7 +181,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: edc5b85
+          ref: edc5b85b5fc7aa3892113c8c8a397105f14c573e
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ matrix.bun }}
