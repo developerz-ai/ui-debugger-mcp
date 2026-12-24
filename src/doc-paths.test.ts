@@ -32,8 +32,8 @@ const ROOT = resolve(import.meta.dir, '..');
 
 /**
  * Directories the walk never enters — deps, VCS, build output, scratch, and the
- * machine-local tooling dirs `.gitignore` keeps out of the repo. Their markdown
- * is not the repo's markdown, and a stale local index must not fail the guard.
+ * machine-local tooling dirs git ignores. Their markdown is not the repo's
+ * markdown, and a tool's local state must not fail the guard.
  */
 const SKIP_DIRS = new Set([
   'node_modules',
@@ -42,7 +42,7 @@ const SKIP_DIRS = new Set([
   'dist',
   'build',
   'coverage',
-  '.codegraph',
+  '.ulsp',
   '.claude-task-master',
   '.ai-task-master',
 ]);
