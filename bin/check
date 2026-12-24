@@ -3,11 +3,9 @@
 # platform's Bun stack profile declares, so the first red leg fails the script
 # with a tail that names what was wrong.
 #
-# Anything this runs, CI runs too. The parallel batch sets
-# `SKIP_BROWSER_INTEGRATION=1` the way CI does, so the BrowserAdapter integration
-# suite does not race the other files under the runner's 2-vCPU load; it then runs
-# on its own, isolated, with no SKIP flag, so the full suite is exercised in the
-# gate. Run `bin/setup` first.
+# Anything this runs, CI runs too, the same way: all files with
+# `SKIP_BROWSER_INTEGRATION=1`, then the BrowserAdapter integration suite on its
+# own with no SKIP flag. Run `bin/setup` first.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

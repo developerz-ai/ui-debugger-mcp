@@ -74,12 +74,14 @@ function findChrome(): string | null {
 
 const CHROME = findChrome();
 
-// This low-level suite serves its OWN `Bun.serve` fixture and drives 18 browser
-// ops against it. Under the runner's parallel 2-vCPU load that fixture flakes
-// (ERR_CONNECTION_REFUSED) even though the browser itself is fine. CI and bin/check
-// now run it in a dedicated isolated step (no competing test files), so the full
-// suite executes in the gate; only the parallel batch sets SKIP_BROWSER_INTEGRATION.
+// CI and bin/check run this suite in a step of its own; only the batch of all files sets
+// SKIP_BROWSER_INTEGRATION. The flake that first took it out of CI (June 2026) came from the
+// Bun of the time, not from load: `bun test` runs files one after another in one process, and
+// the June tree still fails 2 runs of 4 on Bun 1.2.19 and none of 4 on 1.5.0.
 const RUN_INTEGRATION = CHROME && !process.env.SKIP_BROWSER_INTEGRATION;
+if (process.env.CI && !CHROME && !process.env.SKIP_BROWSER_INTEGRATION) {
+  throw new Error('no Chromium found: in CI this suite must run, not skip');
+}
 
 // ---------------------------------------------------------------------------
 // Fixture HTML
