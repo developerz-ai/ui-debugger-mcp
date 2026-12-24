@@ -134,6 +134,9 @@ jobs:
           PUBLIC_TREE_PRIVATE_WORDS_REQUIRED: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && github.actor != 'dependabot[bot]' && '1' || '' }}
         run: bun test
 
+      - name: test (BrowserAdapter integration, isolated)
+        run: bun test src/adapters/browser/browser-adapter.integration.test.ts
+
       - name: build
         run: bun run build
 
@@ -167,3 +170,34 @@ jobs:
 
       - name: smoke the packed artifact
         run: bash bin/smoke-packed
+
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [alone, together]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+      - run: bun install
+      - run: bun install --frozen-lockfile && bun run build
+        working-directory: dummy/web
+      - run: node node_modules/playwright-core/cli.js install chromium
+      - run: |
+          red=0
+          for i in 1 2 3 4 5 6; do
+            echo "### ${{ matrix.mode }} $i"
+            if [ "${{ matrix.mode }}" = alone ]; then
+              bun test src/adapters/browser/browser-adapter.integration.test.ts > out.txt 2>&1 || red=$((red+1))
+            else
+              bun test > out.txt 2>&1 || red=$((red+1))
+            fi
+            grep -E "^\(fail\)|REFUSED|^error|ms\] *$" out.txt | sort | uniq -c | head -30
+            tail -6 out.txt
+          done
+          echo "red runs: $red of 6"
+          exit "$red"
