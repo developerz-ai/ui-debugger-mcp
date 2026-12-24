@@ -139,11 +139,11 @@ function integrationStep(step: WorkflowStep): boolean {
 // no `if:` gate, no non-fatal `continue-on-error: true`. A shell comment keeps
 // its `#`, so it cannot pass the exact-command assertion.
 //
-// The protected workflow is written by a separate owner. This guard stays green
-// while that step is absent, and fails as soon as a step claims to run the suite
-// with a skip, a condition, a non-fatal setting or a commented-out command.
+// Exactly one such step must exist: the suite once sat out of CI for six months
+// behind its skip flag, and nothing said so.
 function assertIsolatedIntegrationSteps(steps: WorkflowStep[]) {
   const isolated = steps.filter(integrationStep);
+  expect(isolated).toHaveLength(1);
   for (const step of isolated) {
     expect(step.run.some((line) => line === INTEGRATION_COMMAND)).toBe(true);
     expect(step.env.some((line) => line.startsWith('SKIP_BROWSER_INTEGRATION:'))).toBe(false);
@@ -259,11 +259,10 @@ describe('CI integration coverage', () => {
     ).toBe(true);
   });
 
-  // Green on the current checkout, where the protected workflow has no isolated
-  // step yet. Once the platform's owner adds it, the same assertions enforce its
-  // executable, unconditional shape; the mutation test below pins that class.
-  test('any isolated integration step is executable and unconditional', () => {
+  test('one isolated integration step runs, executable and unconditional', () => {
     expect(() => assertIsolatedIntegrationSteps(steps)).not.toThrow();
+    const without = steps.filter((step) => !integrationStep(step));
+    expect(() => assertIsolatedIntegrationSteps(without)).toThrow();
   });
 
   test('the guard accepts an isolated run and rejects weak forms of it', () => {

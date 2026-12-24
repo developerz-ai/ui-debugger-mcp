@@ -70,8 +70,8 @@ The CI workflow (`.github/workflows/ci.yml`) has two jobs on every push and PR:
   in `dummy/web`, which has its own lockfile). That fixture build only supplies
   the e2e fixture's `dist/`. Then `bun test` runs with
   `SKIP_BROWSER_INTEGRATION=1`, followed by `bun run build` for the package.
-  The BrowserAdapter integration suite is skipped in CI's parallel test batch,
-  but `bin/check` runs it in an isolated invocation with no skip flag.
+  The BrowserAdapter integration suite then runs in a step of its own with no
+  skip flag, as in `bin/check`.
 - `pack-smoke`: the package-artifact requirement supersedes a source-job build
   claim. It builds the package, then smoke-tests the tarball's installed CLI on
   the Node floor (Node 22).
