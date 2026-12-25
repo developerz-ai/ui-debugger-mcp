@@ -257,6 +257,10 @@ Refuse-and-explain stays the DEFAULT: a silent takeover kills a healthy run its
 caller is watching. The refusal names the id + `get_findings`/`end_session`/
 `replace:true`.
 
+## Finding code: ulsp
+
+Ask the `ulsp` MCP server before a grep and read loop: `explore` for where something is and how it works, `relations` for who calls it. Before you change a symbol run `impact`, and fix the cause its callers share. Grep stays right for strings, comments and config.
+
 ## Commands
 
 ```
