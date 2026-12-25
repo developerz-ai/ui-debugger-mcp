@@ -217,6 +217,13 @@ test('no markdown file points outside the repository root', () => {
   expect(problems.join('\n')).toBe('');
 });
 
+// Every agent session loads CLAUDE.md whole: reference detail belongs in docs/, behind a pointer.
+test('CLAUDE.md stays under 16,000 bytes', () => {
+  expect(Buffer.byteLength(readFileSync(join(ROOT, 'CLAUDE.md'), 'utf8'))).toBeLessThanOrEqual(
+    16_000,
+  );
+});
+
 test('the current CLAUDE.md names no path outside the repo root', () => {
   const file = join(ROOT, 'CLAUDE.md');
   const escapes = findEscapes(file, readFileSync(file, 'utf8'));

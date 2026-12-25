@@ -16,3 +16,6 @@
 | [idea/workspace.md](idea/workspace.md)                                                                                   | the per-project workspace and logs                    |
 | [claude/SKILL.md](claude/SKILL.md)                                                                                       | driving `claude` as a non-interactive CLI             |
 | [plans/2026/07/20/101-full-project-review-fixes/overview.md](plans/2026/07/20/101-full-project-review-fixes/overview.md) | the full-project review fix plan and its slices       |
+| [agent-reference/architecture.md](agent-reference/architecture.md)                                                       | finding a module or changing targets                  |
+| [agent-reference/mcp-and-cli.md](agent-reference/mcp-and-cli.md)                                                         | changing a tool or CLI command                        |
+| [agent-reference/sessions.md](agent-reference/sessions.md)                                                               | changing sessions, auth, notes or the workspace       |
