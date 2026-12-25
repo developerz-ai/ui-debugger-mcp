@@ -30,13 +30,13 @@ from. `CLAUDE.md` is the source of truth; this page collects the rules in one pl
 
 ## Testing
 
-| Rule                                                                                                                                                                                                | Source                                                                                                                 |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Tests are colocated as `*.test.ts` next to the code they cover, run by `bun test`                                                                                                                   | `package.json`, `src/`                                                                                                 |
-| The unit suite stays under 10 s                                                                                                                                                                     | `CLAUDE.md` (Commands), `CONTRIBUTING.md`                                                                              |
-| `bin/check` runs the BrowserAdapter integration suite in an isolated invocation; CI skips it in the parallel `bun test` batch via `SKIP_BROWSER_INTEGRATION=1` until it gains its own isolated step | `bin/check`, `.github/workflows/ci.yml`, `src/adapters/browser/browser-adapter.integration.test.ts`, `CONTRIBUTING.md` |
-| Repo guards are tests: no doc path escapes the repo root, the tracked tree names nothing private, CI and release workflows keep their shape                                                         | `src/doc-paths.test.ts`, `src/public-tree.test.ts`, `src/ci-workflow.test.ts`, `src/release-workflow.test.ts`          |
-| The packed npm artifact is smoke-tested on the Node floor                                                                                                                                           | `bin/smoke-packed`, `src/pack-smoke.test.ts`                                                                           |
+| Rule                                                                                                                                                               | Source                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| Tests are colocated as `*.test.ts` next to the code they cover, run by `bun test`                                                                                  | `package.json`, `src/`                                                                                                 |
+| The unit suite stays under 10 s                                                                                                                                    | `CLAUDE.md` (Commands), `CONTRIBUTING.md`                                                                              |
+| `bin/check` runs the BrowserAdapter integration suite in an isolated invocation; so does CI; the batch of all files leaves it out via `SKIP_BROWSER_INTEGRATION=1` | `bin/check`, `.github/workflows/ci.yml`, `src/adapters/browser/browser-adapter.integration.test.ts`, `CONTRIBUTING.md` |
+| Repo guards are tests: no doc path escapes the repo root, the tracked tree names nothing private, CI and release workflows keep their shape                        | `src/doc-paths.test.ts`, `src/public-tree.test.ts`, `src/ci-workflow.test.ts`, `src/release-workflow.test.ts`          |
+| The packed npm artifact is smoke-tested on the Node floor                                                                                                          | `bin/smoke-packed`, `src/pack-smoke.test.ts`                                                                           |
 
 ## The gate
 
@@ -50,7 +50,7 @@ from. `CLAUDE.md` is the source of truth; this page collects the rules in one pl
 
 **CI `bun` job ceiling.** `timeout-minutes` is sized to the install retry budget, not to normal work:
 three bounded attempts (3 × 300s) plus backoff (20s + 40s) is 960s, and the rest of the job (lint,
-typecheck, test, build, e2e; the flaky BrowserAdapter integration suite is skipped in CI) was measured
+typecheck, test, build, e2e, before the BrowserAdapter suite's own ~15s step) was measured
 at ~30s. That is ~990s (16.5m), so an 18-minute ceiling (1080s) leaves ~90s of headroom while still
 giving every attempt its full 300s. The ceiling catches a catastrophic hang only: with 960s already
 committed to retries it cannot detect a five-minute regression, and lowering it below the budget would

@@ -32,8 +32,8 @@ const ROOT = resolve(import.meta.dir, '..');
 
 /**
  * Directories the walk never enters — deps, VCS, build output, scratch, and the
- * machine-local tooling dirs `.gitignore` keeps out of the repo. Their markdown
- * is not the repo's markdown, and a stale local index must not fail the guard.
+ * machine-local tooling dirs git ignores. Their markdown is not the repo's
+ * markdown, and a tool's local state must not fail the guard.
  */
 const SKIP_DIRS = new Set([
   'node_modules',
@@ -42,7 +42,7 @@ const SKIP_DIRS = new Set([
   'dist',
   'build',
   'coverage',
-  '.codegraph',
+  '.ulsp',
   '.claude-task-master',
   '.ai-task-master',
 ]);
@@ -215,6 +215,13 @@ test('no markdown file points outside the repository root', () => {
     }
   }
   expect(problems.join('\n')).toBe('');
+});
+
+// Every agent session loads CLAUDE.md whole: reference detail belongs in docs/, behind a pointer.
+test('CLAUDE.md stays under 16,000 bytes', () => {
+  expect(Buffer.byteLength(readFileSync(join(ROOT, 'CLAUDE.md'), 'utf8'))).toBeLessThanOrEqual(
+    16_000,
+  );
 });
 
 test('the current CLAUDE.md names no path outside the repo root', () => {

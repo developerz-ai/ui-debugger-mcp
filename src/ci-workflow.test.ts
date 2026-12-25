@@ -135,18 +135,18 @@ function integrationStep(step: WorkflowStep): boolean {
 }
 
 // Any step naming the integration file on an EXECUTABLE run line must run the
-// suite by itself: exactly `bun test <file>`, no SKIP_BROWSER_INTEGRATION env,
+// suite by itself: exactly `bun test <file>`, no SKIP_* env,
 // no `if:` gate, no non-fatal `continue-on-error: true`. A shell comment keeps
 // its `#`, so it cannot pass the exact-command assertion.
 //
-// The protected workflow is written by a separate owner. This guard stays green
-// while that step is absent, and fails as soon as a step claims to run the suite
-// with a skip, a condition, a non-fatal setting or a commented-out command.
+// Exactly one such step must exist: the suite once sat out of CI for six months
+// behind its skip flag, and nothing said so.
 function assertIsolatedIntegrationSteps(steps: WorkflowStep[]) {
   const isolated = steps.filter(integrationStep);
+  expect(isolated).toHaveLength(1);
   for (const step of isolated) {
     expect(step.run.some((line) => line === INTEGRATION_COMMAND)).toBe(true);
-    expect(step.env.some((line) => line.startsWith('SKIP_BROWSER_INTEGRATION:'))).toBe(false);
+    expect(step.env.some((line) => line.startsWith('SKIP_'))).toBe(false);
     expect(step.raw).not.toMatch(/^ {8}if:/m);
     expect(step.raw).not.toMatch(/^ {8}continue-on-error:\s*true(?:\s+#.*)?\s*$/m);
   }
@@ -259,11 +259,10 @@ describe('CI integration coverage', () => {
     ).toBe(true);
   });
 
-  // Green on the current checkout, where the protected workflow has no isolated
-  // step yet. Once the platform's owner adds it, the same assertions enforce its
-  // executable, unconditional shape; the mutation test below pins that class.
-  test('any isolated integration step is executable and unconditional', () => {
+  test('one isolated integration step runs, executable and unconditional', () => {
     expect(() => assertIsolatedIntegrationSteps(steps)).not.toThrow();
+    const without = steps.filter((step) => !integrationStep(step));
+    expect(() => assertIsolatedIntegrationSteps(without)).toThrow();
   });
 
   test('the guard accepts an isolated run and rejects weak forms of it', () => {
@@ -277,6 +276,7 @@ describe('CI integration coverage', () => {
 
     const mutants = {
       skipEnv: `${base}\n        env:\n          SKIP_BROWSER_INTEGRATION: "1"`,
+      skipAllBrowsers: `${base}\n        env:\n          SKIP_BROWSER_TESTS: "1"`,
       conditional: `        if: false\n${base}`,
       nonFatal: `${base}\n        continue-on-error: true`,
       commentedNonFatal: `${base}\n        continue-on-error: true # integration`,
