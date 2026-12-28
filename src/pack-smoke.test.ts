@@ -46,6 +46,14 @@ interface PackageJson {
 
 const pkg = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as PackageJson;
 
+test.each([
+  ['22.0.0', false],
+  ['22.11.0', false],
+  ['22.12.0', true],
+] as const)('the published Node engine range admits %s: %s', (version, supported) => {
+  expect(Bun.semver.satisfies(version, pkg.engines?.node ?? '')).toBe(supported);
+});
+
 /** The command the CI job runs — the one line that reaches the script. */
 const SMOKE_COMMAND = 'bash bin/smoke-packed';
 
