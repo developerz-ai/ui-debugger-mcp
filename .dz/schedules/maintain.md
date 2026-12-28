@@ -41,7 +41,7 @@ bin/check
 Dependabot covers the `bun` ecosystem and GitHub Actions. It does not see:
 
 - **Bun:** `bun-version` in `.github/workflows/ci.yml` (both jobs) and `release.yml`, and `bun` in `mise.toml`. Latest: `gh api repos/oven-sh/bun/releases/latest --jq .tag_name`. Behind by a release at least 7 days old: bump all four in one commit (`src/setup-bun-version.test.ts` holds them equal), then `bin/setup && bin/check`. A red gate on the new Bun leaves the pin and says why.
-- **node:** CI runs the build on `24` and the pack smoke on the `engines.node` floor (`>=22`). The floor is a deliberate member call; only the CI/`mise.toml` `24` may move, and only to the current LTS.
+- **node:** The CI build and `mise.toml` track the latest Node.js LTS major together. The pack smoke stays on the `engines.node` floor (`>=22`); changing that floor is a member decision.
 - **Chromium:** it follows the `playwright-core` version in `bun.lock`; `bin/setup` installs that revision. After a Dependabot bump of `playwright-core` merged, `bin/setup && bin/check` must still pass; if the CI cache key comment in `ci.yml` (`playwright-v2`) no longer describes reality, fix the comment.
 
 ### 3. `deps`: advisories in what users install

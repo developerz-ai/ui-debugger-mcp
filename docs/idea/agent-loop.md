@@ -21,10 +21,11 @@ smart → send_message  "Also tell me if the price total looks wrong."   ← inj
 small ↘  ...continues, folds in the new ask
 small → findings      bugs[], visual[], evidence paths, pass/fail per step
 smart    (fixes code)
-smart → send_message  "Try again."
+smart → end_session   closes the settled run
+smart → start_debug   reruns the goal
 small → findings      confirms fixed / reports what's still broken
 smart    ...loop...
-smart → end           done
+smart → end_session   done
 ```
 
 ## Mid-run message injection
@@ -60,7 +61,7 @@ Designed for **Claude controlling the whole thing**:
 ```
 1. FIND   small agent runs the flow → returns bugs + visual issues + evidence
 2. FIX    Claude edits code to fix them
-3. RE-RUN "try again" → small agent confirms, or reports what remains
+3. RE-RUN end_session, then start_debug → small agent confirms or reports what remains
 4. TEST   Claude writes integration tests that lock the fix in
           (the story the small agent ran is a ready-made test spec)
 5. PR     the run's screenshots stitch into a captioned replay video;

@@ -46,10 +46,11 @@ unfiltered tail of 50 returned zero API traffic. Failed requests are never hidde
 ## CLI (bin: `ui-debugger-mcp`)
 
 - no args → run the stdio MCP server (default).
-- `init` → scaffold: create `./tmp/ui-debugger-mcp/`, write a starter config
+- `init` → scaffold: create the configured workspace (`./tmp/ui-debugger-mcp/` by default), write a starter config
   (free-model defaults + `web` stub) if absent — at `.dz/ui-debugger/ui-debugger-mcp.json`
-  when a `.dz/` dir exists, else root `.ui-debugger-mcp.json` — add `tmp/`
-  to `.gitignore`, print the `.mcp.json` snippet. NEVER writes the API key.
+  when a `.dz/` dir exists, else root `.ui-debugger-mcp.json` — add a `.gitignore`
+  rule for an in-project workspace (`tmp/` by default), print the `.mcp.json`
+  snippet. NEVER writes the API key.
 - `status` → the active run for this cwd: session id, target, goal, server pid
   (+ alive?), verdict, finding counts. Reads `state.json` + `findings.json`. No API key.
 - `stop` → SIGTERM the recorded server pid (graceful — the server ends the run,

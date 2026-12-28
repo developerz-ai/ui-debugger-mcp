@@ -31,7 +31,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: "24"
+          node-version: "26"
 
       - name: install
         run: bun install
@@ -52,10 +52,9 @@ jobs:
       # Browser integration tests drive a real Chromium. Cache the Playwright-
       # managed browser (keyed on bun.lock so a playwright-core bump invalidates it)
       # so it isn't re-downloaded each run; the adapter prefers managed Chromium.
-      # v2 because the v1 entry is incomplete and immutable: it holds
-      # chromium-1228 but not chromium_headless_shell-1228, which every headless
-      # launch needs (run 34583721201). v2 lets the first run save a complete
-      # set; the prefix restore-key still falls back to v1.
+      # v2 replaced an immutable v1 cache that lacked the headless shell
+      # (run 34583721201). The restore prefix may reuse an older cache;
+      # the install step fills in any missing browsers for the pinned revision.
       - name: cache Playwright Chromium
         uses: actions/cache@v6
         with:

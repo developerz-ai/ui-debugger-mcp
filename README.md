@@ -107,8 +107,8 @@ unreachable there; Chromium/Electron need `--force-renderer-accessibility`. The
 only vision is the agent-level `look` the driver calls when it needs a visual
 judgment.
 
-Three adapters, one shared contract. Each runs **managed** (server launches the
-target) or **attach** (connect to a running one via `cdpUrl` / `adbSerial`).
+Three adapters, one shared contract. Desktop is **managed** only. Browser and
+Android can also **attach** to running targets via `cdpUrl` or `adbSerial`.
 Linux first. iOS is out of scope on Linux (macOS-only tooling).
 
 A managed android run boots the emulator windowless — `-no-window` **with**
@@ -162,11 +162,11 @@ npx @developerz.ai/ui-debugger-mcp@latest init   # in your project root
 **`ui-debugger-mcp init`** scaffolds a project for debugging (described in
 [`docs/idea/config.md`](docs/idea/config.md)):
 
-- creates the workspace dir `./tmp/ui-debugger-mcp/`
+- creates the configured workspace, defaulting to `./tmp/ui-debugger-mcp/`
 - writes a starter config (default free models, a `web` target stub) if
   one doesn't already exist — at `.dz/ui-debugger/ui-debugger-mcp.json` when the
   repo already has a `.dz/` dir, else at the root `.ui-debugger-mcp.json`
-- adds `tmp/` to `.gitignore`
+- adds a `.gitignore` rule for a workspace inside the project (`tmp/` by default)
 - prints the `.mcp.json` snippet to paste (it never writes your API key)
 
 Config files:
@@ -189,7 +189,7 @@ in your repo and it debugs that repo.
 npx @developerz.ai/ui-debugger-mcp@latest init
 ```
 
-This creates `./tmp/ui-debugger-mcp/`, writes a starter config (`.dz/…` or root),
+This sets up the workspace, writes a starter config (`.dz/…` or root) if needed,
 and prints the `.mcp.json` snippet to paste.
 
 ```jsonc
@@ -232,13 +232,13 @@ get_findings { session_id: "...", wait: 30000 }
 
 It's a **conversation**, not a remote control — five fat tools, not one-per-click:
 
-| Tool           | What it does                                                                                                                                                                                                                                                                              |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `start_debug`  | Open a run: `{ target, goal, url?, as?, replace?, criteria?, timeout? }`. `url` is required when the target has no configured url; `as` names a login persona; `replace: true` takes over a project with a run already open. The small agent drives autonomously. Returns the session id. |
-| `get_findings` | Poll status + structured findings (functional bugs + visual issues) + evidence. Long-poll with `wait` (ms, max 120000). A whole-object read caps each list at 20 and says so in `truncated` (`{returned, total}` per field) — pass `fields` for the full lists.                           |
-| `send_message` | Talk to the running agent mid-flight — add work, redirect, or answer a question.                                                                                                                                                                                                          |
-| `describe`     | List the configured targets + models for this project — including each target's auth `personas[]` and `notes` — plus `session`: the run this project currently holds. `target` narrows to one entry; an unknown name fails loud.                                                          |
-| `end_session`  | Close the run, free the browser/profile.                                                                                                                                                                                                                                                  |
+| Tool           | What it does                                                                                                                                                                                                                                                                                        |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `start_debug`  | Open a run: `{ target, goal, url?, as?, replace?, criteria?, timeout? }`. `url` is web-only and required if the web target has no configured URL; `as` names a login persona; `replace: true` replaces a run owned by this MCP server. The small agent drives autonomously. Returns the session id. |
+| `get_findings` | Poll status + structured findings (functional bugs + visual issues) + evidence. Long-poll with `wait` (ms, max 120000). A whole-object read caps each list at 20 and says so in `truncated` (`{returned, total}` per field) — pass `fields` for the full lists.                                     |
+| `send_message` | Talk to the running agent mid-flight — add work, redirect, or answer a question.                                                                                                                                                                                                                    |
+| `describe`     | List the configured targets + models for this project — including each target's auth `personas[]` and `notes` — plus `session`: the run this project currently holds. `target` narrows to one entry; an unknown name fails loud.                                                                    |
+| `end_session`  | Close the run, free the browser/profile.                                                                                                                                                                                                                                                            |
 
 A run is **always time-capped**: `start_debug`'s `timeout` (seconds) overrides the
 default 300s (max 2147483s), so a session can never hang forever — it auto-ends and frees the
@@ -268,10 +268,11 @@ start_debug { target: "dashboard", as: "admin", goal: "open Audit and check the 
 ```
 
 The run signs in **out-of-band**, before the driver's first step: it costs zero
-driver steps, and the credentials never enter the model's context — the prompt
-only learns _"you are already signed in as `admin`"_. Values are redacted out of
-every log the run writes; `describe` reports persona **names** only. A typo'd `as`
-fails loud listing the valid names, and a login that does not take fails the run
+driver steps, and the prompt only learns _"you are already signed in as `admin`"_.
+Persona values are masked in text logs and model-bound tool text, not in screenshots.
+The vision model can see secrets rendered on screen. `describe` reports persona
+**names** only. An unknown `as` fails with the valid names, and a login that
+does not take fails the run
 rather than handing back a session that will report every page behind it as empty.
 Use dev/seed credentials — this file is committed. Details in
 [`docs/idea/config.md`](docs/idea/config.md).
@@ -325,7 +326,7 @@ Typical loop from a smart agent:
 ```text
 start_debug { target: "web", goal: "log in and add item 3 to the cart" }
 → poll get_findings (wait) until status is passed | failed
-→ read bugs[] + visual[] + summary, fix the code, start_debug again
+→ read bugs[] + visual[] + summary, fix the code, end_session, then start_debug again
 ```
 
 You can also drive it **headless** from a script with `claude -p` — see
@@ -370,12 +371,13 @@ The web adapter uses `executablePath`, else the Playwright-managed Chromium
 ```
 
 **Session locked — "another run is active"**
-One Chrome profile = one run. If a previous run crashed without cleaning up:
+Only one live server can own the project's run. To end an active run gracefully:
 
 ```bash
 npx @developerz.ai/ui-debugger-mcp@latest stop   # graceful teardown
 ```
-Or delete `./tmp/ui-debugger-mcp/<project>/state.json` and restart the MCP server.
+Do not delete `state.json`: it records the run but does not hold the lock. If it
+is already missing while the owner is still live, restart the owning MCP server.
 
 **Run times out with no findings**
 Default cap is 300 s. Raise it per-call:

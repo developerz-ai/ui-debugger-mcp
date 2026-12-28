@@ -59,7 +59,7 @@ Project config shape:
 models:  { driver, vision, summary?, fallback? }   per-role; defaults: free models, paid fallback
 targets:
   web:     { adapter: "browser", url, headless, notes, debugLogin, auth, executablePath, profile, cdpUrl }
-  desktop: { adapter: "desktop", launch, notes }
+  desktop: { adapter: "desktop", launch, window, notes }  window needs a title or class
   mobile:  { adapter: "android", adbSerial, notes }      attach — a real device
   mobile:  { adapter: "android", avd, emulatorPath? }   managed — `avd` only here
 workspace: "./tmp/ui-debugger-mcp"
@@ -71,7 +71,7 @@ managed vs attach: `cdpUrl` (web) / `adbSerial` (android) → attach, never star
 Read [`docs/agent-reference/sessions.md`](docs/agent-reference/sessions.md) before you change sessions, the workspace layout or logs, pruning, auth personas, target `notes`, or run takeover. Rules that always hold:
 
 - The prune never touches `chrome-user-data/`. Everything that could collide across projects is keyed by cwd.
-- Persona values never reach a model or a log: `createSecretRedactor` (`src/redact.ts`) wraps every log sink and model-bound belt output; `describe` exposes names only. NEVER a silently signed-out run.
+- `createSecretRedactor` (`src/redact.ts`) masks persona values in text logs and model-bound tool text. Screenshots sent to the vision model can still show secrets rendered on screen. `describe` exposes persona names only. NEVER a silently signed-out run.
 - Refuse-and-explain stays the DEFAULT for a second run; takeover is opt-in (`replace:true`) and only of a run THIS server owns.
 
 ## Login bypass (captcha)

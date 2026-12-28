@@ -32,8 +32,9 @@ reads it and spawns this server over stdio.
 
 ## Bootstrapping — `ui-debugger init`
 
-The `ui-debugger-mcp` bin has two modes: no args runs the stdio server; `init`
-scaffolds a project so you don't write config by hand.
+With no arguments, `ui-debugger-mcp` runs the stdio server. `init` scaffolds a
+project; `status` inspects an active run and `stop` ends it. Use `--help` (`-h`)
+for usage or `--version` (`-v`) for the installed version.
 
 ```bash
 npx @developerz.ai/ui-debugger-mcp@latest init   # run in the project root
@@ -41,11 +42,11 @@ npx @developerz.ai/ui-debugger-mcp@latest init   # run in the project root
 
 `init` (idempotent — won't clobber existing files):
 
-1. creates the workspace dir `./tmp/ui-debugger-mcp/`
+1. creates the configured workspace, defaulting to `./tmp/ui-debugger-mcp/`
 2. writes a starter config — the free-model defaults + a `web` target stub
    (`http://localhost:3000`) — only if absent, at `.dz/ui-debugger/ui-debugger-mcp.json`
    when the repo already has a `.dz/` dir, else at the root `.ui-debugger-mcp.json`
-3. adds `tmp/` to `.gitignore`
+3. adds a `.gitignore` rule for a workspace inside the project (`tmp/` by default)
 4. prints the `.mcp.json` snippet to paste (never writes your API key)
 
 Then edit targets/urls to match the app. The dir + config are all the server
@@ -101,7 +102,7 @@ the root file is NOT read in that case.
     "desktop": {
       "adapter": "desktop",
       "launch": "my-desktop-app", // foreground command; stays alive while the app window is open (managed)
-      "window": { "title": "My Desktop App" }, // which window to drive (WM_NAME/WM_CLASS); omit → launched window
+      "window": { "title": "My Desktop App" }, // MCP desktop targets need a title or class (WM_NAME/WM_CLASS)
       "display": null // X11 DISPLAY, e.g. ":99" for Xvfb; null = inherit env
     },
     "mobile": {
@@ -218,7 +219,8 @@ a real UI bug.
 run writes to `logs/agent.log`, `logs/network.log` and `logs/console.log` is
 passed through a value-keyed redactor first (`<redacted, N chars>`), including the
 percent-encoded, `+`-for-space and JSON-escaped spellings a form POST produces.
-`describe` reports persona **names** only.
+Redaction covers text, not screenshots: secrets rendered on screen can reach
+the vision model. `describe` reports persona **names** only.
 
 **These are dev credentials in a committed file.** Point `auth` at a local/seeded
 environment, never at production secrets — same posture as any seed fixture.
