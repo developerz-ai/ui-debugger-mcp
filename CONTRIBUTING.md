@@ -72,9 +72,9 @@ The CI workflow (`.github/workflows/ci.yml`) has two jobs on every push and PR:
   `SKIP_BROWSER_INTEGRATION=1`, followed by `bun run build` for the package.
   The BrowserAdapter integration suite then runs in a step of its own with no
   skip flag, as in `bin/check`.
-- `pack-smoke`: the package-artifact requirement supersedes a source-job build
-  claim. It builds the package, then smoke-tests the tarball's installed CLI on
-  the Node floor (Node 22).
+- `pack-smoke`: builds the package, then smoke-tests the tarball's installed CLI
+  on Node 22.x. To check the package minimum locally, run `bin/smoke-packed`
+  after `bun run build` with exact Node 22.12.0 and its npm on PATH.
 
 ## Branch + PR conventions
 
