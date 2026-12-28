@@ -179,8 +179,7 @@ const PROFILE_LOCK_SIGNATURES = [
 
 /** Which lifecycle failed — decides what the error message can usefully point at. */
 export type CreateContext =
-  | { mode: 'managed'; profileDir: string }
-  | { mode: 'attach'; cdpUrl: string };
+  { mode: 'managed'; profileDir: string } | { mode: 'attach'; cdpUrl: string };
 
 /**
  * Translate a `create` failure into a loud {@link AdapterError}. An AdapterError
