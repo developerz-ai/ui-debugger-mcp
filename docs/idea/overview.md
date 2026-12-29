@@ -19,8 +19,9 @@ A local MCP server that takes the human out of the UI-debug loop.
   console + network, takes screenshots, and reports back:
   - **does it work?** (functional bugs, errors, hangs)
   - **how does it look?** (layout, overlap, spacing, polish — visual/UX feedback)
-- The smart agent fixes the code, and continues the conversation: _"try again",
-  "now also check the mobile view", "the button still overlaps?"_
+- While the run is still active and the driver is working, the smart agent can
+  steer it with `send_message`: _"now also check the mobile view"_. After a
+  verdict, the smart agent fixes the code and verifies it in a fresh run.
 - **Loop until the UI works and looks right.**
 
 ## The full loop (you driving)
@@ -30,7 +31,7 @@ This is meant for **Claude controlling it end-to-end**:
 ```
 1. FIND   — ask the debug agent to run the flow → it reports bugs + visual issues
 2. FIX    — Claude edits the code to fix what came back
-3. RE-RUN — continue the conversation: "try again" → confirm fixed
+3. RE-RUN: end_session, then start_debug → confirm the fix
 4. TEST   — Claude writes integration tests that lock the fix in
 ```
 

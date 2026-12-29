@@ -17,9 +17,9 @@ A big project can expose several:
 web = CDP, desktop = X11/Wayland input, mobile = ADB. They share one contract
 (below), not one implementation. iOS is out of scope on Linux.
 
-Each adapter also runs **managed or attach**: launch+own the target, or attach
-to an already-running one (`cdpUrl` for web, `adbSerial` for android) and never
-touch its lifecycle. See per-adapter sections + [`config.md`](config.md).
+Desktop is **managed** only. Browser and Android can launch and own the target
+or **attach** to a running one (`cdpUrl` for web, `adbSerial` for Android) without
+owning its lifecycle. See per-adapter sections and [`config.md`](config.md).
 
 The story names the target: _"on **mobile**, log in and …"_.
 

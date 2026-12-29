@@ -19,12 +19,13 @@ smart → start_debug   "On web: log in as test@x, go to checkout, buy item #3."
 small ↘  (working: navigates, clicks, watches) → streams progress + findings
 smart → send_message  "Also tell me if the price total looks wrong."   ← injected mid-run
 small ↘  ...continues, folds in the new ask
-small → findings      bugs[], visual[], evidence paths, pass/fail per step
+smart → get_findings  terminal verdict, bugs[], visual[], evidence paths, pass/fail per step
 smart    (fixes code)
-smart → send_message  "Try again."
-small → findings      confirms fixed / reports what's still broken
+smart → end_session   closes the settled run
+smart → start_debug   reruns the goal
+smart → get_findings  confirms fixed / reports what's still broken
 smart    ...loop...
-smart → end           done
+smart → end_session   final cleanup
 ```
 
 ## Mid-run message injection
@@ -37,7 +38,8 @@ The smart agent can send messages **while the small agent is working**:
 - tighten the goal ("only care about the navbar now")
 
 The small agent picks these up between steps and adapts. This is what makes it a
-conversation, not a job queue.
+conversation, not a job queue. Once the run settles, `send_message` rejects new
+messages. Use a fresh run to verify a fix.
 
 ## Two kinds of feedback
 
@@ -60,7 +62,8 @@ Designed for **Claude controlling the whole thing**:
 ```
 1. FIND   small agent runs the flow → returns bugs + visual issues + evidence
 2. FIX    Claude edits code to fix them
-3. RE-RUN "try again" → small agent confirms, or reports what remains
+3. RE-RUN end_session, then start_debug → small agent confirms or reports what remains
+          After the final verdict, call end_session for cleanup.
 4. TEST   Claude writes integration tests that lock the fix in
           (the story the small agent ran is a ready-made test spec)
 5. PR     the run's screenshots stitch into a captioned replay video;

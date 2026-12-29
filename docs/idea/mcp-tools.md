@@ -38,13 +38,14 @@ no matter how complex the debugging gets.
 
 ### `as` — sign in without spending steps
 
-`as` names a configured auth persona (`targets.<t>.auth.<name>` —
+`as` names a configured auth persona (`targets.<t>.auth.<name>`, see
 [`config.md`](config.md)). The run signs in **out-of-band** before the driver's
-first step, so the login costs zero steps and the credentials never enter the
-model's context; the prompt gets a name-only "you are already signed in as
-`admin`" section. An unknown name fails loud listing the valid ones — never a
-silently signed-out run. `describe` lists the names per target, so a caller
-discovers them without reading the config file.
+first step, so the login costs no driver steps. The prompt gets the persona
+name, not the credentials. Persona values are masked in text logs and
+model-bound tool text, but screenshots can show on-screen secrets to a vision
+model or multimodal driver. An unknown name fails with the valid names,
+and a failed login stops the run. `describe` lists only the persona names per
+target, so a caller discovers them without reading the config file.
 
 ### A lost `session_id` is a detour, not a dead end
 

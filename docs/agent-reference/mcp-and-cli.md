@@ -12,7 +12,7 @@ A **conversation**, not a remote control. Small agent owns the clicking loop.
   `url` (web targets only) overrides the target's configured url for this run;
   required when the target has none.
   `as` names a configured auth persona; the run signs in before the first step.
-  `replace:true` takes the project over from an already-open run (opt-in only).
+  `replace:true` replaces an already-open run only if this MCP server owns it (opt-in only).
 - `send_message` — talk to the small agent **mid-run** (add work, redirect, answer).
 - `get_findings` — poll status + structured findings (functional + visual) + evidence.
   `wait` (int ms, 0..120_000) long-polls for a terminal verdict before reading;
@@ -46,10 +46,14 @@ unfiltered tail of 50 returned zero API traffic. Failed requests are never hidde
 ## CLI (bin: `ui-debugger-mcp`)
 
 - no args → run the stdio MCP server (default).
-- `init` → scaffold: create `./tmp/ui-debugger-mcp/`, write a starter config
-  (free-model defaults + `web` stub) if absent — at `.dz/ui-debugger/ui-debugger-mcp.json`
-  when a `.dz/` dir exists, else root `.ui-debugger-mcp.json` — add `tmp/`
-  to `.gitignore`, print the `.mcp.json` snippet. NEVER writes the API key.
+- `init` → scaffold: create the configured workspace (`./tmp/ui-debugger-mcp/`
+  by default). If no project config exists, write a starter config (free-model
+  defaults + `web` stub) at `.dz/ui-debugger/ui-debugger-mcp.json` when a `.dz/`
+  dir exists, else at the root `.ui-debugger-mcp.json`. Add `tmp/` to `.gitignore`
+  by default, or a matching rule for a custom workspace unless its project-relative
+  path starts with `..`. For an in-project directory such as `..cache`, add the
+  ignore rule manually.
+  Print the `.mcp.json` snippet to stdout. NEVER writes the API key.
 - `status` → the active run for this cwd: session id, target, goal, server pid
   (+ alive?), verdict, finding counts. Reads `state.json` + `findings.json`. No API key.
 - `stop` → SIGTERM the recorded server pid (graceful — the server ends the run,
