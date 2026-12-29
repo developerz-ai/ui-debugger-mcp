@@ -32,8 +32,10 @@ reads it and spawns this server over stdio.
 
 ## Bootstrapping — `ui-debugger init`
 
-The `ui-debugger-mcp` bin has two modes: no args runs the stdio server; `init`
-scaffolds a project so you don't write config by hand.
+With no arguments, `ui-debugger-mcp` runs the stdio server. `init` scaffolds a
+project, `status` inspects the current run, and `stop` shuts down the owning
+server gracefully. Use `--help` (`-h`) for usage or `--version` (`-v`) for the
+installed version.
 
 ```bash
 npx @developerz.ai/ui-debugger-mcp@latest init   # run in the project root
@@ -41,11 +43,13 @@ npx @developerz.ai/ui-debugger-mcp@latest init   # run in the project root
 
 `init` (idempotent — won't clobber existing files):
 
-1. creates the workspace dir `./tmp/ui-debugger-mcp/`
+1. creates the workspace from the existing project config, defaulting to `./tmp/ui-debugger-mcp/`
 2. writes a starter config — the free-model defaults + a `web` target stub
    (`http://localhost:3000`) — only if absent, at `.dz/ui-debugger/ui-debugger-mcp.json`
    when the repo already has a `.dz/` dir, else at the root `.ui-debugger-mcp.json`
-3. adds `tmp/` to `.gitignore`
+3. adds `tmp/` to `.gitignore` by default, or a matching rule for a custom
+   workspace unless its project-relative path starts with `..`. For an in-project
+   directory such as `..cache`, add the ignore rule manually.
 4. prints the `.mcp.json` snippet to paste (never writes your API key)
 
 Then edit targets/urls to match the app. The dir + config are all the server
@@ -101,7 +105,7 @@ the root file is NOT read in that case.
     "desktop": {
       "adapter": "desktop",
       "launch": "my-desktop-app", // foreground command; stays alive while the app window is open (managed)
-      "window": { "title": "My Desktop App" }, // which window to drive (WM_NAME/WM_CLASS); omit → launched window
+      "window": { "title": "My Desktop App" }, // MCP desktop targets need window.title or window.class (WM_NAME/WM_CLASS)
       "display": null // X11 DISPLAY, e.g. ":99" for Xvfb; null = inherit env
     },
     "mobile": {
@@ -193,12 +197,10 @@ A key that already looks like a selector (`#user`, `[data-testid='email']`,
 `input[name=u]`, `css=…`) is used verbatim.
 
 **The login runs out-of-band**, between the first navigation and the driver's
-first step — the driver never performs it and never receives the values. Two
-reasons: a recipe in the system prompt would be resent to the provider on _every_
-step (the repo's rule is that a secret never enters the model's context), and an
-in-trail login spends 4-8 of the run's steps on work with one correct answer. The
-trail stays honest — the login's actions are recorded as steps, marked as the
-pre-run sign-in, with lengths where the values were.
+first step. The driver does not perform the login, and the system prompt
+includes only the persona name, not the recipe or field values. The login does
+not consume driver steps. The trail records its actions as pre-run sign-in
+steps, showing lengths instead of field values.
 
 **Everything fails loud, before the run:**
 
@@ -214,11 +216,11 @@ The last two matter most: a run that silently continues logged out reports every
 screen behind the login as an empty page, which reads to the caller exactly like
 a real UI bug.
 
-**Redaction.** Persona values never reach the system prompt, and every line this
-run writes to `logs/agent.log`, `logs/network.log` and `logs/console.log` is
-passed through a value-keyed redactor first (`<redacted, N chars>`), including the
-percent-encoded, `+`-for-space and JSON-escaped spellings a form POST produces.
-`describe` reports persona **names** only.
+**Redaction.** A value-keyed redactor masks persona values in `logs/agent.log`,
+`logs/network.log`, `logs/console.log`, and model-bound tool text (`<redacted, N chars>`),
+including percent-encoded, `+`-for-space, and JSON-escaped forms. It does not
+redact screenshots, so a vision model or multimodal driver can see secrets
+the app renders on screen. `describe` reports persona **names** only.
 
 **These are dev credentials in a committed file.** Point `auth` at a local/seeded
 environment, never at production secrets — same posture as any seed fixture.
